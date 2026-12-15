@@ -103,7 +103,11 @@ class PLP_Settings_Page {
 			'play_threshold_percent'   => min( 100, max( 1, absint( isset( $input['play_threshold_percent'] ) ? $input['play_threshold_percent'] : 30 ) ) ),
 			'play_cooldown_hours'      => min( 168, max( 1, absint( isset( $input['play_cooldown_hours'] ) ? $input['play_cooldown_hours'] : 6 ) ) ),
 			'delete_data_on_uninstall' => empty( $input['delete_data_on_uninstall'] ) ? 0 : 1,
-			'github_repo'              => self::sanitize_repo( isset( $input['github_repo'] ) ? $input['github_repo'] : '' ),
+			'mark_hotkey'              => self::sanitize_hotkey(
+				isset( $input['mark_hotkey'] ) ? $input['mark_hotkey'] : '',
+				isset( $current['mark_hotkey'] ) ? (string) $current['mark_hotkey'] : ''
+			),
+			'github_repo'            => self::sanitize_repo( isset( $input['github_repo'] ) ? $input['github_repo'] : '' ),
 		);
 
 		// A changed repository invalidates whatever release was cached for the old one.
@@ -121,6 +125,91 @@ class PLP_Settings_Page {
 		}
 
 		return $clean;
+	}
+
+	/**
+	 * Accepts a shortcut written as modifiers and one key, e.g. `Ctrl+Shift+-`.
+	 *
+	 * Returns it in one fixed spelling (Ctrl, Alt, Shift, Meta, then the key), so the
+	 * script can read it without guessing. At least one of Ctrl, Alt or Meta is
+	 * required, or an F key: anything else would fire while the visitor types. Empty
+	 * switches the shortcut off. Anything unreadable keeps the previous value.
+	 *
+	 * @param mixed  $value    Raw value.
+	 * @param string $fallback The value saved so far.
+	 * @return string
+	 */
+	private static function sanitize_hotkey( $value, $fallback ) {
+		$value = trim( (string) $value );
+
+		if ( '' === $value ) {
+			return '';
+		}
+
+		$aliases = array(
+			'ctrl'    => 'Ctrl',
+			'control' => 'Ctrl',
+			'strg'    => 'Ctrl',
+			'alt'     => 'Alt',
+			'option'  => 'Alt',
+			'shift'   => 'Shift',
+			'meta'    => 'Meta',
+			'cmd'     => 'Meta',
+			'command' => 'Meta',
+			'win'     => 'Meta',
+		);
+
+		$ok = (bool) preg_match( '/^((?:[A-Za-z]+\s*\+\s*)*)(\S+)$/u', $value, $matches );
+		$mods = array();
+
+		if ( $ok ) {
+			foreach ( preg_split( '/\s*\+\s*/', trim( $matches[1] ), -1, PREG_SPLIT_NO_EMPTY ) as $mod ) {
+				$mod = strtolower( $mod );
+
+				if ( ! isset( $aliases[ $mod ] ) ) {
+					$ok = false;
+					break;
+				}
+
+				$mods[ $aliases[ $mod ] ] = true;
+			}
+		}
+
+		$key = $ok ? $matches[2] : '';
+
+		if ( $ok ) {
+			if ( preg_match( '/^f([1-9]|1[0-2])$/i', $key ) ) {
+				$key = strtoupper( $key );
+			} elseif ( 1 === mb_strlen( $key ) ) {
+				$key = mb_strtoupper( $key );
+				// Shift alone only changes what is typed.
+				$ok = isset( $mods['Ctrl'] ) || isset( $mods['Alt'] ) || isset( $mods['Meta'] );
+			} else {
+				$ok = false;
+			}
+		}
+
+		if ( ! $ok ) {
+			add_settings_error(
+				self::OPTION,
+				'plp_mark_hotkey',
+				__( 'A jelölő gyorsbillentyűjét nem sikerült értelmezni, ezért a korábbi maradt. Példa: Ctrl+Shift+- (kell bele Ctrl, Alt vagy Meta, vagy egy F-billentyű).', 'pl-player' )
+			);
+
+			return $fallback;
+		}
+
+		$parts = array();
+
+		foreach ( array( 'Ctrl', 'Alt', 'Shift', 'Meta' ) as $mod ) {
+			if ( isset( $mods[ $mod ] ) ) {
+				$parts[] = $mod;
+			}
+		}
+
+		$parts[] = $key;
+
+		return implode( '+', $parts );
 	}
 
 	/**
@@ -165,6 +254,8 @@ class PLP_Settings_Page {
 		?>
 		<div class="wrap">
 			<h1><?php esc_html_e( 'Lejátszó beállításai', 'pl-player' ); ?></h1>
+			<?php // Not under Settings, so WordPress does not print these by itself. ?>
+			<?php settings_errors( self::OPTION ); ?>
 
 			<form method="post" action="options.php">
 				<?php settings_fields( self::GROUP ); ?>
@@ -245,6 +336,26 @@ class PLP_Settings_Page {
 								</label>
 								<p class="description">
 									<?php esc_html_e( 'Kikapcsolva egyetlen oldalon sem jelenik meg, a Divi-modulos lejátszókon sem. Egy-egy lejátszón a shortcode equalizer="no" beállításával is kikapcsolható. A panelen belüli equalizer="hero" változatot ez a kapcsoló nem érinti.', 'pl-player' ); ?>
+								</p>
+							</td>
+						</tr>
+					</tbody>
+				</table>
+
+				<h2><?php esc_html_e( 'Jelölők', 'pl-player' ); ?></h2>
+				<table class="form-table" role="presentation">
+					<tbody>
+						<tr>
+							<th scope="row">
+								<label for="plp-mark-hotkey"><?php esc_html_e( 'Gyorsbillentyű: „Jelölő ide”', 'pl-player' ); ?></label>
+							</th>
+							<td>
+								<input type="text" id="plp-mark-hotkey" class="regular-text"
+									name="<?php echo esc_attr( self::OPTION ); ?>[mark_hotkey]"
+									value="<?php echo esc_attr( (string) $settings['mark_hotkey'] ); ?>"
+									placeholder="Ctrl+Shift+-" />
+								<p class="description">
+									<?php esc_html_e( 'Jelölőt tesz a szóló számba ott, ahol a lejátszás éppen tart. Csak annak működik, aki az adott számot szerkesztheti, és nem fut, amíg szövegmezőbe gépelsz. Formátum: módosítók és egy billentyű, pluszjellel elválasztva, például Ctrl+Shift+- vagy Alt+M. Kell bele Ctrl, Alt vagy Meta (vagy egy F-billentyű). Üresen hagyva nincs gyorsbillentyű. A sima Ctrl+- a böngésző kicsinyítése, azt ne add meg.', 'pl-player' ); ?>
 								</p>
 							</td>
 						</tr>

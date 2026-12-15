@@ -1697,7 +1697,11 @@
 	text-align: center;
 }
 
+/* The cover is a span. Left inline here (the card itself is a block, not a flex row),
+   aspect-ratio has no effect: the cover came out tall and cropped, and the card spilled
+   out of its grid row onto the "load more" button. */
 .plp-list--grid .plp-track__cover {
+	display: block;
 	width: 100%;
 	height: auto;
 	margin: 0 0 10px;
@@ -1718,6 +1722,12 @@
 .plp-list--grid .plp-track__title,
 .plp-list--grid .plp-track__artist {
 	white-space: normal;
+}
+
+/* A title with chapters is a button; centred like the plain title next to it. */
+.plp-list--grid .plp-track__title--toggle {
+	justify-content: center;
+	text-align: center;
 }
 
 .plp-list--grid .plp-track__duration {
@@ -1920,6 +1930,63 @@
 	opacity: 1;
 }
 
+/* The class sets a display, which would beat the hidden attribute. */
+.plp-bar__button[hidden] {
+	display: none;
+}
+
+.plp-bar__tool.is-open {
+	background: rgba( 255, 255, 255, 0.16 );
+	color: var( --plp-accent, #4a9eff );
+	opacity: 1;
+}
+
+/* Confirmations from the bar's own tools, just above it. */
+.plp-bar__note {
+	position: absolute;
+	bottom: calc( 100% + 8px );
+	left: 50%;
+	max-width: calc( 100% - 24px );
+	padding: 6px 14px;
+	overflow: hidden;
+	background: #14161a;
+	border: 1px solid rgba( 255, 255, 255, 0.16 );
+	border-radius: 999px;
+	box-shadow: 0 4px 16px rgba( 0, 0, 0, 0.35 );
+	color: #f2f4f7;
+	font-size: 13px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	transform: translateX( -50% );
+	pointer-events: none;
+}
+
+.plp-bar__note:empty {
+	display: none;
+}
+
+/* The bar's "add to playlist" panel opens upwards from the bar's right end. It sits
+   outside every player, so it brings its own colours. */
+.plp-bar .plp-picker {
+	--plp-accent: #4a9eff;
+	--plp-surface: rgba( 255, 255, 255, 0.07 );
+	--plp-surface-hover: rgba( 255, 255, 255, 0.13 );
+	--plp-border: rgba( 255, 255, 255, 0.16 );
+	--plp-radius: 10px;
+
+	position: absolute;
+	right: 12px;
+	bottom: calc( 100% + 8px );
+	width: min( 360px, calc( 100% - 24px ) );
+	max-height: min( 420px, 70vh );
+	margin: 0;
+	overflow-y: auto;
+	background: #1b1e23;
+	box-shadow: 0 -4px 24px rgba( 0, 0, 0, 0.45 );
+	color: #f2f4f7;
+	text-align: left;
+}
+
 .plp-bar__button--main {
 	width: 42px;
 	height: 42px;
@@ -2020,6 +2087,16 @@
 	}
 
 	.plp-bar__extras {
+		display: none;
+	}
+
+	/* The editing tools stay: an editor on a phone needs them as much as on a desk.
+	   Shuffle, repeat and volume still go. */
+	.plp-bar.has-tools .plp-bar__extras {
+		display: flex;
+	}
+
+	.plp-bar__extras > :not( .plp-bar__tool ) {
 		display: none;
 	}
 
@@ -2155,6 +2232,17 @@
 	.plp-bar__progress {
 		flex: 1 1 100%;
 		order: 3;
+	}
+
+	/* With the editing tools, they share the slider's row instead of opening a new
+	   one. The basis is still too wide to fit beside the transport buttons, so the
+	   slider keeps starting its own row, as it does without them. */
+	.plp-bar.has-tools .plp-bar__progress {
+		flex: 1 1 calc( 100% - 104px );
+	}
+
+	.plp-bar.has-tools .plp-bar__extras {
+		order: 4;
 	}
 }
 

@@ -81,6 +81,9 @@ function plp_get_settings() {
 		'play_threshold_percent'   => 30,
 		'play_cooldown_hours'      => 6,
 		'delete_data_on_uninstall' => 0,
+		// Keyboard shortcut for "Jelölő ide", for whoever may edit the track playing.
+		// Empty turns it off. Shift is in it so that plain Ctrl+- keeps zooming out.
+		'mark_hotkey'              => 'Ctrl+Shift+-',
 		// GitHub repository as `owner/name`, used for update checks. A token for a
 		// private repository goes in wp-config.php as PLP_GITHUB_TOKEN, never here.
 		'github_repo'              => '',

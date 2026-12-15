@@ -2,7 +2,7 @@
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.15.0
+Stable tag: 1.16.0
 License: GPL-2.0-or-later
 
 Kategóriákba rendezett zenelejátszó WordPress oldalra, nyilvános lejátszás- és
@@ -80,6 +80,30 @@ A token szándékosan nem az admin felületen állítható be — az adatbázisb
 tárolt token egy adatbázis-szivárgással együtt kerülne illetéktelen kézbe.
 
 == Fejlesztési állapot ==
+
+Elkészült (1.16.0 — listához adás és jelölő az alsó sávban, jelölő-gyorsbillentyű):
+
+**Az alsó, rögzített lejátszósávban a keverés és az ismétlés gomb között két új
+gomb van, mindkettő az éppen szóló számra.** A „Hozzáadás lejátszási listához”
+ugyanazt a panelt nyitja, mint a számsor ≡+ ikonja (meglévő listák, „már benne
+van”, új lista), csak a sáv fölött, így akkor is elérhető, ha a lejátszó nincs
+a képernyőn vagy egy zárt fülön van. Csak szerkesztőknek jelenik meg. A „Jelölő ide”
+ott tesz jelölőt, ahol a lejátszás tart; csak annak látszik, aki a számot
+szerkesztheti (a /me útvonal dönt, mint a panel jelölőszerkesztőjénél). Telefonon
+a két gomb a csúszka sorába kerül, a keverés, az ismétlés és a hangerő ott
+továbbra sem látszik.
+
+**A jelölő gyorsbillentyűvel is letehető**, alapból Ctrl+Shift+- (Beállítások →
+Jelölők; üresen hagyva kikapcsol). Nem fut, amíg szövegmezőbe gépelnek, és nem
+nagyítja a lapot. A sima Ctrl+- továbbra is a böngésző kicsinyítése.
+
+**A jelölő visszajelzése „Jelölő hozzáadva: 24:38”, és pár másodperc múlva
+eltűnik.** Eddig „Jelölő: 24:38” maradt kint, ami úgy festett, mintha a jelölő
+nem oda került volna, ahol a lejátszás tart.
+
+**Rácsnézet (`layout="grid"`):** a borító blokk lett, így az `aspect-ratio` hat:
+nem lóg ki a kártya a sorból, és mobilon sem üres a borító. A lenyitható
+(fejezetes) cím is középre kerül, mint a sima.
 
 Elkészült (1.15.0 — folytatás másik eszközön):
 

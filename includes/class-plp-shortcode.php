@@ -72,6 +72,7 @@ class PLP_Shortcode {
 				'thresholdSeconds' => (int) $settings['play_threshold_seconds'],
 				'thresholdPercent' => (int) $settings['play_threshold_percent'],
 				'showStats'        => ! empty( $settings['public_stats'] ),
+				'markHotkey'       => (string) $settings['mark_hotkey'],
 				'i18n'            => array(
 					'play'        => __( 'Lejátszás', 'pl-player' ),
 					'pause'       => __( 'Megállítás', 'pl-player' ),
@@ -105,7 +106,7 @@ class PLP_Shortcode {
 					'markNamePlaceholder' => __( '%d. rész', 'pl-player' ),
 					'markRemove'   => __( 'Jelölő törlése', 'pl-player' ),
 					/* translators: %s: timestamp, for example 12:34. */
-					'markAdded'    => __( 'Jelölő: %s', 'pl-player' ),
+					'markAdded'    => __( 'Jelölő hozzáadva: %s', 'pl-player' ),
 					'markRemoved'  => __( 'Jelölő törölve.', 'pl-player' ),
 					'markSaved'    => __( 'Mentve.', 'pl-player' ),
 					'markExists'   => __( 'Ezen a másodpercen már van jelölő.', 'pl-player' ),

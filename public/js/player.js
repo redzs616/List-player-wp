@@ -169,11 +169,46 @@
 	}
 
 	function announce( list, message ) {
+		// No player: the message came from the bar's own tools.
+		if ( ! list ) {
+			barNote( message );
+
+			return;
+		}
+
 		var status = q( '.plp-status', list );
 
 		if ( status ) {
 			status.textContent = message || '';
 		}
+	}
+
+	/**
+	 * Shows a short message, then clears it — unless something newer replaced it.
+	 *
+	 * A confirmation that never leaves reads as a live value: "Jelölő: 24:38" still
+	 * standing at 25:18 looked as if the marker had landed 40 seconds off.
+	 */
+	function flashText( element, text, ms ) {
+		if ( ! element ) {
+			return;
+		}
+
+		element.textContent = text || '';
+		window.clearTimeout( element.plpFlash );
+
+		if ( text && ms ) {
+			element.plpFlash = window.setTimeout( function () {
+				if ( element.textContent === text ) {
+					element.textContent = '';
+				}
+			}, ms );
+		}
+	}
+
+	/** A confirmation above the sticky bar, for its own buttons and the shortcut. */
+	function barNote( text, keep ) {
+		flashText( q( '#plp-bar-note' ), text, keep ? 0 : 5000 );
 	}
 
 	function setIcon( element, name ) {
@@ -257,8 +292,16 @@
 
 	var pickerTrack = null;
 
+	/** A player's own panel, or — with no player — the sticky bar's. */
 	function pickerOf( list ) {
-		return q( '[data-plp-picker]', list );
+		return list ? q( '[data-plp-picker]', list ) : q( '#plp-bar-picker' );
+	}
+
+	function paintBarPickerButton( open ) {
+		if ( els.addto ) {
+			els.addto.setAttribute( 'aria-expanded', open ? 'true' : 'false' );
+			els.addto.classList.toggle( 'is-open', !! open );
+		}
 	}
 
 	function pickerNote( picker, text ) {
@@ -312,12 +355,21 @@
 	function openPicker( item, list ) {
 		var picker = pickerOf( list );
 
-		if ( ! picker ) {
+		if ( ! picker || ! item ) {
 			return;
 		}
 
+		// One track at a time across every panel: they share pickerTrack, so a second
+		// panel left open would file its pick under the track the newer one opened for.
+		qa( '[data-plp-picker], #plp-bar-picker' ).forEach( function ( other ) {
+			if ( other !== picker ) {
+				other.hidden = true;
+			}
+		} );
+
 		pickerTrack = item;
 		picker.hidden = false;
+		paintBarPickerButton( ! list );
 		pickerNote( picker, '' );
 
 		var label = q( '[data-plp-picker-track]', picker );
@@ -342,6 +394,10 @@
 
 		if ( picker ) {
 			picker.hidden = true;
+		}
+
+		if ( ! list ) {
+			paintBarPickerButton( false );
 		}
 
 		pickerTrack = null;
@@ -1080,6 +1136,9 @@
 	}
 
 	function paintMarkEditor( list ) {
+		// The bar's marker button follows the same rights, whatever the layout.
+		paintBarTools();
+
 		var hero = heroOf( list );
 
 		if ( ! hero || ! hero.markEdit || ! hero.markList ) {
@@ -1144,13 +1203,27 @@
 		} );
 	}
 
-	function saveMarkers( item, list, markers, note ) {
+	/**
+	 * Writes the marker list.
+	 *
+	 * `toBar`: the change came from the sticky bar or the keyboard, where the panel's
+	 * note may well be out of sight, so the outcome is shown above the bar as well.
+	 */
+	function saveMarkers( item, list, markers, note, toBar ) {
 		var hero = heroOf( list );
 		var id = item.getAttribute( 'data-id' );
 
-		if ( hero && hero.markNote ) {
-			hero.markNote.textContent = PLPlayer.i18n.saving;
-		}
+		var tell = function ( text, keep ) {
+			if ( hero && hero.markNote ) {
+				flashText( hero.markNote, text, keep ? 0 : 6000 );
+			}
+
+			if ( toBar ) {
+				barNote( text, keep );
+			}
+		};
+
+		tell( PLPlayer.i18n.saving, true );
 
 		return request( '/tracks/' + id + '/markers', null, {
 			method: 'POST',
@@ -1165,17 +1238,14 @@
 			paintChapters( item );
 			paintMarkEditor( list );
 
-			if ( hero && hero.markNote ) {
-				hero.markNote.textContent = note || PLPlayer.i18n.markSaved;
-			}
+			tell( note || PLPlayer.i18n.markSaved );
 		} ).catch( function () {
-			if ( hero && hero.markNote ) {
-				hero.markNote.textContent = PLPlayer.i18n.markFailed;
-			}
+			// Kept on screen: this one needs the visitor to act.
+			tell( PLPlayer.i18n.markFailed, true );
 		} );
 	}
 
-	function addMarkerHere( item, list ) {
+	function addMarkerHere( item, list, toBar ) {
 		var at = Math.max( 0, Math.floor( audio.currentTime || 0 ) );
 		var markers = markerPayload( item );
 
@@ -1187,7 +1257,11 @@
 			var hero = heroOf( list );
 
 			if ( hero && hero.markNote ) {
-				hero.markNote.textContent = PLPlayer.i18n.markExists;
+				flashText( hero.markNote, PLPlayer.i18n.markExists, 6000 );
+			}
+
+			if ( toBar ) {
+				barNote( PLPlayer.i18n.markExists );
 			}
 
 			return;
@@ -1199,7 +1273,8 @@
 			item,
 			list,
 			markers,
-			PLPlayer.i18n.markAdded.replace( '%s', formatTime( at ) )
+			PLPlayer.i18n.markAdded.replace( '%s', formatTime( at ) ),
+			toBar
 		);
 	}
 
@@ -2043,6 +2118,45 @@
 		els.artist.textContent = item.getAttribute( 'data-artist' ) || '';
 		els.cover.src = cover || '';
 		els.cover.alt = '';
+
+		// The bar's panel names the track it opened for; a new track makes it stale.
+		if ( els.picker && ! els.picker.hidden && pickerTrack !== item ) {
+			closePicker( null );
+		}
+
+		paintBarTools();
+	}
+
+	/**
+	 * Shows the bar's editing tools only where they can work: "add to playlist" for
+	 * editors (its markup is printed for nobody else), the marker for whoever may edit
+	 * the track playing right now.
+	 */
+	function paintBarTools() {
+		if ( ! bar || ! ( els.mark || els.addto ) ) {
+			return;
+		}
+
+		var canMark = !! ( currentItem && els.mark && mayEdit( currentItem ) );
+		var canAdd = !! ( currentItem && els.addto );
+
+		if ( els.mark ) {
+			els.mark.hidden = ! canMark;
+		}
+
+		if ( els.addto ) {
+			els.addto.hidden = ! canAdd;
+		}
+
+		var had = bar.classList.contains( 'has-tools' );
+
+		bar.classList.toggle( 'has-tools', canMark || canAdd );
+
+		// On a phone the tools are all that shows of this group, and they can add a
+		// row to the bar, so the space kept free under the page has to follow.
+		if ( had !== ( canMark || canAdd ) ) {
+			reserveBarSpace();
+		}
 	}
 
 	function paintPlaying( playing ) {
@@ -3114,8 +3228,13 @@
 			total: q( '#plp-total' ),
 			shuffle: q( '#plp-shuffle' ),
 			repeat: q( '#plp-repeat' ),
-			volume: q( '#plp-volume' )
+			volume: q( '#plp-volume' ),
+			addto: q( '#plp-bar-addto' ),
+			mark: q( '#plp-bar-mark' ),
+			picker: q( '#plp-bar-picker' )
 		};
+
+		wireBarTools();
 
 		els.toggle.addEventListener( 'click', toggle );
 		els.prev.addEventListener( 'click', function () { step( -1 ); } );
@@ -3136,6 +3255,154 @@
 			repeat = ! repeat;
 			els.repeat.setAttribute( 'aria-pressed', repeat ? 'true' : 'false' );
 		} );
+	}
+
+	/**
+	 * "Add to playlist" and "Jelölő ide" in the bar, for the track playing.
+	 *
+	 * They work on currentItem and pass no player: the player it came from may be
+	 * scrolled away or sitting in a closed tab, so the panel and the confirmations
+	 * belong to the bar.
+	 */
+	function wireBarTools() {
+		if ( els.mark ) {
+			els.mark.addEventListener( 'click', function () {
+				if ( currentItem && mayEdit( currentItem ) ) {
+					addMarkerHere( currentItem, currentList, true );
+				}
+			} );
+		}
+
+		if ( ! els.addto || ! els.picker ) {
+			return;
+		}
+
+		els.addto.addEventListener( 'click', function () {
+			if ( ! els.picker.hidden ) {
+				closePicker( null );
+			} else if ( currentItem ) {
+				openPicker( currentItem, null );
+			}
+		} );
+
+		els.picker.addEventListener( 'click', function ( event ) {
+			if ( event.target.closest( '[data-plp-picker-close]' ) ) {
+				event.preventDefault();
+				closePicker( null );
+
+				return;
+			}
+
+			var pick = event.target.closest( '.plp-picker__pick' );
+
+			if ( pick ) {
+				event.preventDefault();
+
+				var pickName = q( '.plp-picker__name', pick );
+
+				addToPlaylist(
+					parseInt( pick.dataset.playlist, 10 ),
+					null,
+					pickName ? pickName.textContent : ''
+				);
+
+				return;
+			}
+
+			if ( event.target.closest( '[data-plp-picker-create]' ) ) {
+				event.preventDefault();
+				createPlaylist( null );
+			}
+		} );
+
+		els.picker.addEventListener( 'keydown', function ( event ) {
+			if ( 'Escape' === event.key ) {
+				closePicker( null );
+				els.addto.focus();
+			} else if ( 'Enter' === event.key && event.target.closest( '[data-plp-picker-name]' ) ) {
+				event.preventDefault();
+				createPlaylist( null );
+			}
+		} );
+	}
+
+	/* ------------------------------------------------------------------
+	 * The marker shortcut
+	 *
+	 * Set in the plugin settings, e.g. "Ctrl+Shift+-". The settings page stores it in
+	 * one spelling: modifiers in the order Ctrl, Alt, Shift, Meta, then one key.
+	 * --------------------------------------------------------------- */
+
+	/** What a key gives with Shift held, on a US layout. Shift+- is "_" there. */
+	var SHIFTED = {
+		'-': '_', '=': '+', ',': '<', '.': '>', '/': '?', ';': ':', '\'': '"',
+		'[': '{', ']': '}', '\\': '|', '`': '~', '1': '!', '2': '@', '3': '#',
+		'4': '$', '5': '%', '6': '^', '7': '&', '8': '*', '9': '(', '0': ')'
+	};
+
+	function parseHotkey( text ) {
+		var match = /^((?:[a-z]+\+)*)(.+)$/i.exec( String( text || '' ).replace( /\s+/g, '' ) );
+
+		if ( ! match ) {
+			return null;
+		}
+
+		var mods = match[ 1 ].toLowerCase();
+
+		return {
+			ctrl: mods.indexOf( 'ctrl+' ) > -1,
+			alt: mods.indexOf( 'alt+' ) > -1,
+			shift: mods.indexOf( 'shift+' ) > -1,
+			meta: mods.indexOf( 'meta+' ) > -1,
+			key: match[ 2 ].toLowerCase()
+		};
+	}
+
+	var markHotkey = parseHotkey( PLPlayer.markHotkey );
+
+	/**
+	 * Whether a keydown is the shortcut.
+	 *
+	 * The key is matched three ways, because what event.key reports depends on the
+	 * keyboard layout and on Shift: the character itself, its Shift form ("_" for
+	 * "-"), and the physical key. On a Hungarian keyboard "-" sits where US has "/",
+	 * and Ctrl+Shift+- arrives as key "_".
+	 */
+	function isHotkey( hotkey, event ) {
+		if ( ! hotkey ||
+			event.ctrlKey !== hotkey.ctrl ||
+			event.altKey !== hotkey.alt ||
+			event.shiftKey !== hotkey.shift ||
+			event.metaKey !== hotkey.meta ) {
+			return false;
+		}
+
+		var key = String( event.key || '' ).toLowerCase();
+		var code = event.code || '';
+
+		if ( key === hotkey.key || SHIFTED[ hotkey.key ] === key ) {
+			return true;
+		}
+
+		if ( /^[a-z]$/.test( hotkey.key ) ) {
+			return 'Key' + hotkey.key.toUpperCase() === code;
+		}
+
+		if ( /^[0-9]$/.test( hotkey.key ) ) {
+			return 'Digit' + hotkey.key === code || 'Numpad' + hotkey.key === code;
+		}
+
+		if ( '-' === hotkey.key ) {
+			return 'Minus' === code || 'NumpadSubtract' === code;
+		}
+
+		return false;
+	}
+
+	function isTyping( target ) {
+		var tag = target && target.tagName ? target.tagName.toLowerCase() : '';
+
+		return 'input' === tag || 'textarea' === tag || 'select' === tag || !! ( target && target.isContentEditable );
 	}
 
 	function wireAudio() {
@@ -3211,14 +3478,28 @@
 
 	function wireKeyboard() {
 		document.addEventListener( 'keydown', function ( event ) {
+			// Checked before the modifier rule below, since the shortcut has modifiers.
+			// Only taken over when it can actually do its job: for anyone else, and
+			// while typing, the keys keep whatever the browser does with them.
+			if ( isHotkey( markHotkey, event ) ) {
+				if ( currentItem && mayEdit( currentItem ) && ! isTyping( event.target ) ) {
+					// Ctrl+Shift+- also zooms out in Chrome; this stops that.
+					event.preventDefault();
+
+					// Holding the keys down must not drop a marker every few frames.
+					if ( ! event.repeat ) {
+						addMarkerHere( currentItem, currentList, true );
+					}
+				}
+
+				return;
+			}
+
 			if ( ! currentItem || event.metaKey || event.ctrlKey || event.altKey ) {
 				return;
 			}
 
-			var target = event.target;
-			var tag = target && target.tagName ? target.tagName.toLowerCase() : '';
-
-			if ( 'input' === tag || 'textarea' === tag || 'select' === tag || target.isContentEditable ) {
+			if ( isTyping( event.target ) ) {
 				return;
 			}
 

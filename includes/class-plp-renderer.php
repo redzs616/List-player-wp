@@ -370,23 +370,7 @@ class PLP_Renderer {
 			<?php if ( current_user_can( 'edit_posts' ) ) : ?>
 				<?php // One panel per player, reused by whichever row asked for it. ?>
 				<div class="plp-picker" data-plp-picker hidden>
-					<p class="plp-picker__head">
-						<strong data-plp-picker-track></strong>
-						<button type="button" class="plp-picker__close" data-plp-picker-close
-							aria-label="<?php esc_attr_e( 'Bezárás', 'pl-player' ); ?>">&times;</button>
-					</p>
-
-					<ul class="plp-picker__list" data-plp-picker-list></ul>
-
-					<p class="plp-picker__new">
-						<input type="text" data-plp-picker-name
-							placeholder="<?php esc_attr_e( 'Új lista neve…', 'pl-player' ); ?>" />
-						<button type="button" class="plp-picker__create" data-plp-picker-create>
-							<?php esc_html_e( 'Létrehozás', 'pl-player' ); ?>
-						</button>
-					</p>
-
-					<p class="plp-picker__note" data-plp-picker-note></p>
+					<?php self::render_picker_body(); ?>
 				</div>
 			<?php endif; ?>
 
@@ -560,7 +544,8 @@ class PLP_Renderer {
 						// serve it to the wrong person — in whichever direction. ?>
 					<div class="plp-mark-edit" data-plp-mark-edit hidden>
 						<div class="plp-mark-edit__head">
-							<button type="button" class="plp-mark-edit__add" data-plp-mark-add>
+							<button type="button" class="plp-mark-edit__add" data-plp-mark-add
+								title="<?php echo esc_attr( self::mark_button_title() ); ?>">
 								<span class="plp-icon plp-icon--pin" aria-hidden="true"></span>
 								<?php esc_html_e( 'Jelölő ide', 'pl-player' ); ?>
 							</button>
@@ -1159,6 +1144,43 @@ class PLP_Renderer {
 		}
 	}
 
+	/**
+	 * The inside of the "add to playlist" panel, shared by the players and the bar.
+	 */
+	private static function render_picker_body() {
+		?>
+		<p class="plp-picker__head">
+			<strong data-plp-picker-track></strong>
+			<button type="button" class="plp-picker__close" data-plp-picker-close
+				aria-label="<?php esc_attr_e( 'Bezárás', 'pl-player' ); ?>">&times;</button>
+		</p>
+
+		<ul class="plp-picker__list" data-plp-picker-list></ul>
+
+		<p class="plp-picker__new">
+			<input type="text" data-plp-picker-name
+				placeholder="<?php esc_attr_e( 'Új lista neve…', 'pl-player' ); ?>" />
+			<button type="button" class="plp-picker__create" data-plp-picker-create>
+				<?php esc_html_e( 'Létrehozás', 'pl-player' ); ?>
+			</button>
+		</p>
+
+		<p class="plp-picker__note" data-plp-picker-note></p>
+		<?php
+	}
+
+	/**
+	 * "Jelölő ide", with the keyboard shortcut after it when one is set.
+	 *
+	 * @return string
+	 */
+	private static function mark_button_title() {
+		$hotkey = (string) plp_get_settings()['mark_hotkey'];
+		$label  = __( 'Jelölő ide', 'pl-player' );
+
+		return '' === $hotkey ? $label : $label . ' (' . $hotkey . ')';
+	}
+
 	/* ---------------------------------------------------------------------
 	 * Sticky bar
 	 * ------------------------------------------------------------------ */
@@ -1181,6 +1203,19 @@ class PLP_Renderer {
 		<?php endif; ?>
 
 		<div class="plp-bar" id="plp-bar" hidden>
+			<?php // Short confirmations from the bar's own tools ("Jelölő hozzáadva: 12:34"):
+				// the player they belong to may be scrolled away or in a closed tab. ?>
+			<span class="plp-bar__note" id="plp-bar-note" role="status" aria-live="polite"></span>
+
+			<?php if ( current_user_can( 'edit_posts' ) ) : ?>
+				<?php // The bar's own copy of the panel. The players' copies live inside
+					// their player, which may be off screen or in a hidden tab. Same
+					// editors-only rule as the row button: never printed for visitors. ?>
+				<div class="plp-picker plp-bar__picker" id="plp-bar-picker" hidden>
+					<?php self::render_picker_body(); ?>
+				</div>
+			<?php endif; ?>
+
 			<div class="plp-bar__inner">
 
 				<span class="plp-bar__cover"><img src="" alt="" id="plp-bar-cover" /></span>
@@ -1213,6 +1248,22 @@ class PLP_Renderer {
 					<button type="button" class="plp-bar__button" id="plp-shuffle" aria-pressed="false"
 						aria-label="<?php esc_attr_e( 'Véletlen sorrend', 'pl-player' ); ?>">
 						<span class="plp-icon plp-icon--shuffle" aria-hidden="true"></span>
+					</button>
+					<?php if ( current_user_can( 'edit_posts' ) ) : ?>
+						<button type="button" class="plp-bar__button plp-bar__tool" id="plp-bar-addto" hidden
+							aria-haspopup="dialog" aria-expanded="false"
+							aria-label="<?php esc_attr_e( 'Hozzáadás lejátszási listához', 'pl-player' ); ?>"
+							title="<?php esc_attr_e( 'Hozzáadás lejátszási listához', 'pl-player' ); ?>">
+							<span class="plp-icon plp-icon--plus" aria-hidden="true"></span>
+						</button>
+					<?php endif; ?>
+					<?php // Printed for everyone and shown only once the /me route confirms
+						// edit rights on the track playing — the same rule as the panel's
+						// marker editor, for the same page-cache reason. ?>
+					<button type="button" class="plp-bar__button plp-bar__tool" id="plp-bar-mark" hidden
+						aria-label="<?php echo esc_attr( self::mark_button_title() ); ?>"
+						title="<?php echo esc_attr( self::mark_button_title() ); ?>">
+						<span class="plp-icon plp-icon--pin" aria-hidden="true"></span>
 					</button>
 					<button type="button" class="plp-bar__button" id="plp-repeat" aria-pressed="false"
 						aria-label="<?php esc_attr_e( 'Ismétlés', 'pl-player' ); ?>">
