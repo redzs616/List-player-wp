@@ -2,7 +2,7 @@
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.16.0
+Stable tag: 1.16.1
 License: GPL-2.0-or-later
 
 Kategóriákba rendezett zenelejátszó WordPress oldalra, nyilvános lejátszás- és
@@ -80,6 +80,12 @@ A token szándékosan nem az admin felületen állítható be — az adatbázisb
 tárolt token egy adatbázis-szivárgással együtt kerülne illetéktelen kézbe.
 
 == Fejlesztési állapot ==
+
+Elkészült (1.16.1 — az alsó sáv listapanelje a sáv fölött nyílik; telefonon/tableten szerkesztőnek nem látszik a hangerő):
+
+Az 1.16.0 élesítése után: a sáv listapanelje örökölte a lejátszók panelének
+`top: 12px` értékét, ezért a sáv tetejére préselődött; és 900 px alatt a hangerő
+csúszkája a szerkesztőknek megjelent (`.plp-bar input[type="range"]` erősebb volt).
 
 Elkészült (1.16.0 — listához adás és jelölő az alsó sávban, jelölő-gyorsbillentyű):
 
