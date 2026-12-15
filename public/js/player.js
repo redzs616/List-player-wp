@@ -1570,12 +1570,24 @@
 		canvas: null,
 		// Timestamp of the last drawn frame.
 		last: 0,
-		// Phone-sized screen: fewer frames, fewer pixels, fewer bars.
+		// Phone-sized screen: fewer pixels and a coarser wave.
 		small: false,
 		// Colours resolved once per track rather than per frame.
 		colours: null,
-		// Reused between frames, so drawing allocates nothing.
-		points: []
+		// The wave bands, and the light rings a beat sends out from the middle.
+		bands: null,
+		rings: [ -1, -1, -1 ],
+		// Beat detection: the bass right now against its own recent average.
+		spectrum: null,
+		bassAverage: 0,
+		bassBefore: 0,
+		lastBeat: 0,
+		// 1 on a beat, then falling back to 0.
+		pulse: 0,
+		// Height of the sticky bar, which the waves rise from rather than hide behind.
+		floor: 0,
+		// Gradients, rebuilt only when the size or the colour changes.
+		paints: null
 	};
 
 	var reducedMotion = window.matchMedia && window.matchMedia( '(prefers-reduced-motion: reduce)' ).matches;
@@ -1726,10 +1738,10 @@
 
 		var ambient = isAmbient( canvas );
 
-		// A frame budget. The ambient layer is soft and slow, so on a phone 30 frames
-		// a second look the same as 60 and leave the page twice the room; elsewhere
-		// it is held at 60 so a 144 Hz screen does not draw it 144 times a second.
-		if ( viz.last && now - viz.last < ( ambient && viz.small ? 29 : 12 ) ) {
+		// A frame budget. The ambient layer is soft and slow, so 30 frames a second
+		// look the same as 60 and leave the page twice the room. The panel version is
+		// held at 60 so a 144 Hz screen does not draw it 144 times a second.
+		if ( viz.last && now - viz.last < ( ambient ? 29 : 12 ) ) {
 			return;
 		}
 
@@ -1769,21 +1781,22 @@
 			canvas.hidden = false;
 		}
 
+		var width = canvas.clientWidth;
+		var height = canvas.clientHeight;
 		var ratio = window.devicePixelRatio || 1;
 
 		if ( ambient ) {
-			// The ambient layer is masked, faded and glowing; full retina resolution
-			// buys nothing visible there, and on a phone it costs up to nine times
-			// the pixels.
-			ratio = Math.min( ratio, viz.small ? 1 : 1.5 );
+			// Soft light has no detail to lose, so it is drawn small and the browser
+			// stretches it. The size is capped outright: a 4K screen costs no more
+			// than a laptop.
+			ratio = Math.min( 1, ( viz.small ? 480 : 960 ) / Math.max( 1, width ) );
 		}
-
-		var width = canvas.clientWidth;
-		var height = canvas.clientHeight;
 
 		if ( canvas.width !== Math.round( width * ratio ) || canvas.height !== Math.round( height * ratio ) ) {
 			canvas.width = Math.round( width * ratio );
 			canvas.height = Math.round( height * ratio );
+			viz.floor = bar ? bar.offsetHeight : 0;
+			viz.paints = null;
 		}
 
 		var g = canvas.getContext( '2d' );
@@ -1792,7 +1805,7 @@
 		g.clearRect( 0, 0, width, height );
 
 		if ( ambient ) {
-			drawAmbientFrame( g, width, height );
+			drawAmbientFrame( g, width, height, now, Math.min( 100, elapsed ) );
 		} else {
 			drawPanelFrame( g, width, height );
 		}
@@ -1825,7 +1838,7 @@
 	}
 
 	/**
-	 * The ladder colours and the ring's shades for the playing track.
+	 * The ladder colours of the panel version.
 	 *
 	 * Resolved once per player and hue. This used to call getComputedStyle on every
 	 * frame, which makes the browser settle the page's styles sixty times a second.
@@ -1845,10 +1858,7 @@
 			hue: hue,
 			low: styles.getPropertyValue( '--plp-eq-low' ).trim() || '#1fe06b',
 			mid: styles.getPropertyValue( '--plp-eq-mid' ).trim() || '#ffcf1a',
-			high: styles.getPropertyValue( '--plp-eq-high' ).trim() || '#ff3b2f',
-			cool: 'hsl(' + ( hue + 30 ) + ' 90% 74%)',
-			base: 'hsl(' + hue + ' 80% 48%)',
-			body: 'hsl(' + hue + ' 85% 62%)'
+			high: styles.getPropertyValue( '--plp-eq-high' ).trim() || '#ff3b2f'
 		};
 
 		return viz.colours;
@@ -1886,107 +1896,234 @@
 	}
 
 	/**
-	 * The ambient version: a ring of bars seen in perspective, turning slowly.
+	 * The ambient version: three layers of light rolling behind the page.
 	 *
-	 * The ring's centre sits below the bottom of the screen, so only its far arc rises
-	 * into view — that is what makes it read as coming up out of the page edge rather
-	 * than as a widget stuck to it. Bars are drawn back to front and both shrink and dim
-	 * with distance, and that is the whole of the 3D: no library, no WebGL, just the
-	 * projection done by hand.
+	 * The spectrum is mirrored around the middle, bass in the centre and treble at the
+	 * edges, and drawn as soft waves instead of bars. Every beat lifts the whole thing
+	 * and sends a ring of light outwards along the waves, so the rhythm is visible
+	 * even out of the corner of an eye.
+	 *
+	 * Cheap on purpose: six paths and a glow per frame on a small canvas, gradients
+	 * cached, no blur, no shadow, no library.
 	 */
-	function byDepth( a, b ) {
-		return a.depth - b.depth;
-	}
+	var WAVE_BANDS = 14;
 
-	function drawAmbientFrame( g, width, height ) {
-		// Fewer bars than the panel version on purpose: at this size thin ones read as
-		// scratchy noise rather than as a shape. Fewer still on a phone, where 54
-		// crowd into a hedge and every one costs two strokes.
-		var bars = width < 600 ? 36 : 54;
-		var colours = ladderColours();
+	// Back to front: how tall, how fast it drifts, how much detail, colour shift, opacity.
+	var WAVES = [
+		{ tall: 1, drift: 0.00031, swell: 9, shift: 75, alpha: 0.4 },
+		{ tall: 0.76, drift: -0.00043, swell: 14, shift: 38, alpha: 0.46 },
+		{ tall: 0.52, drift: 0.00057, swell: 20, shift: 0, alpha: 0.55 }
+	];
 
-		// Tied to the clock rather than to the frame count, so it turns at the same
-		// speed on a 60 Hz screen and on a 144 Hz one.
-		var spin = ( ( Date.now() % 52000 ) / 52000 ) * Math.PI * 2;
-
-		var cx = width / 2;
-		// Just below the bottom edge, so a good part of the ring is in view. Pushed
-		// further down it degenerates into a single row of bars and the depth is lost.
-		var cy = height * 1.04;
-		var rx = width * 0.6;
-		var ry = height * 0.3;
-		var tallest = height * 0.82;
-
-		var points = viz.points;
-		var i;
-
-		points.length = bars;
-
-		for ( i = 0; i < bars; i++ ) {
-			var angle = ( ( i / bars ) * Math.PI * 2 ) + spin;
-			var depth = Math.sin( angle );
-			var spot = points[ i ] || ( points[ i ] = {} );
-
-			spot.x = cx + ( rx * Math.cos( angle ) );
-			spot.y = cy + ( ry * depth );
-			spot.depth = depth;
-			spot.value = levelAt( i, bars );
+	/**
+	 * Listens for the beat.
+	 *
+	 * Reads decibels rather than the byte data: a loud master pins the lowest byte at
+	 * 255 for the whole track, and a value that never moves has no beat in it.
+	 */
+	function trackBeat( now, elapsed ) {
+		if ( ! viz.spectrum ) {
+			viz.spectrum = new Float32Array( viz.analyser.frequencyBinCount );
 		}
 
-		// Far bars first, so the near ones overlap them.
-		points.sort( byDepth );
+		viz.analyser.getFloatFrequencyData( viz.spectrum );
 
-		g.lineCap = 'round';
+		// The lowest bin is everything under ~170 Hz: the kick and the bass line.
+		var bass = Math.pow( 10, viz.spectrum[ 0 ] / 20 ) || 0;
 
-		for ( i = 0; i < bars; i++ ) {
-			var point = points[ i ];
-			// 0 at the back of the ring, 1 at the front.
-			var near = ( point.depth + 1 ) / 2;
-			var scale = 0.5 + ( near * 0.5 );
-			var barHeight = Math.max( 3, point.value * tallest * scale );
-			var barWidth = Math.max( 3, ( width / bars ) * 0.62 * scale );
-			var top = point.y - barHeight;
+		viz.pulse *= Math.exp( -elapsed / 240 );
 
-			var peak = point.value > 0.88;
-			var warm = point.value > 0.7;
-			var tip = peak ? colours.high : ( warm ? colours.mid : colours.cool );
+		// A beat is bass that is above its average and still climbing; a held bass note
+		// is only the first. The gap keeps the pulse under four a second, whatever the
+		// music does.
+		var climbing = bass > viz.bassBefore * 1.06;
 
-			// Distance dims as well as shrinks. Without this the far arc reads as a
-			// second row of equally loud bars instead of as depth.
-			var alpha = 0.34 + ( near * 0.5 );
+		viz.bassBefore = bass;
 
-			// A soft bloom is most of what separates this from a bar chart. It used to
-			// be shadowBlur, which runs a blur pass per bar per frame: measured at phone
-			// size it took ~11 ms of a 16.7 ms frame on a desktop machine, so on a phone
-			// it took the whole page down with it. One wide, faint stroke under each bar
-			// reads almost the same for a fraction of the cost.
-			g.globalAlpha = alpha * 0.2;
-			g.strokeStyle = tip;
-			g.lineWidth = barWidth * 2.4;
+		if ( climbing && bass > 0.004 && bass > viz.bassAverage * 1.1 && now - viz.lastBeat > 280 ) {
+			viz.lastBeat = now;
+			viz.pulse = 1;
+
+			// The ring that has travelled furthest makes way for the new one.
+			var oldest = 0;
+
+			for ( var i = 0; i < viz.rings.length; i++ ) {
+				if ( viz.rings[ i ] < 0 ) {
+					oldest = i;
+					break;
+				}
+
+				if ( viz.rings[ i ] > viz.rings[ oldest ] ) {
+					oldest = i;
+				}
+			}
+
+			viz.rings[ oldest ] = 0;
+		}
+
+		viz.bassAverage += ( bass - viz.bassAverage ) * Math.min( 1, elapsed / 420 );
+	}
+
+	/**
+	 * One smoothed level per band, spaced the way ears hear: narrow at the bass.
+	 */
+	function readBands() {
+		var bins = viz.data.length * 0.72;
+
+		if ( ! viz.bands ) {
+			viz.bands = new Float32Array( WAVE_BANDS );
+		}
+
+		for ( var i = 0; i < WAVE_BANDS; i++ ) {
+			var from = Math.floor( Math.pow( bins, i / WAVE_BANDS ) ) - 1;
+			var to = Math.max( from + 1, Math.floor( Math.pow( bins, ( i + 1 ) / WAVE_BANDS ) ) - 1 );
+			var sum = 0;
+
+			for ( var bin = from; bin < to; bin++ ) {
+				sum += viz.data[ bin ];
+			}
+
+			// Squared for contrast, with the naturally quieter treble lifted.
+			var level = sum / ( to - from ) / 255;
+			var target = Math.min( 1, level * level * ( 0.8 + ( i / WAVE_BANDS ) * 1.3 ) );
+			var falling = viz.bands[ i ] * viz.decay;
+
+			viz.bands[ i ] = target > falling ? target : falling;
+		}
+	}
+
+	/**
+	 * The gradients for the current size and colour.
+	 */
+	function wavePaints( g, width, height, ground ) {
+		if ( viz.paints && viz.paints.hue === viz.hue ) {
+			return viz.paints;
+		}
+
+		// The layers fan out towards violet and pink. From a warm colour that is down
+		// the wheel: going up would lead through olive green, which looks like mud.
+		var turn = viz.hue < 100 ? -1 : 1;
+		var glow = g.createRadialGradient( 0, 0, 0, 0, 0, 1 );
+
+		glow.addColorStop( 0, 'hsla(' + ( viz.hue + 20 * turn ) + ', 95%, 64%, 0.6)' );
+		glow.addColorStop( 0.45, 'hsla(' + viz.hue + ', 90%, 56%, 0.17)' );
+		glow.addColorStop( 1, 'hsla(' + viz.hue + ', 90%, 50%, 0)' );
+
+		viz.paints = {
+			hue: viz.hue,
+			glow: glow,
+			waves: WAVES.map( function ( wave ) {
+				var hue = viz.hue + ( wave.shift * turn );
+				var fill = g.createLinearGradient( 0, ground - ( ground * wave.tall ), 0, ground );
+
+				fill.addColorStop( 0, 'hsla(' + ( hue + 14 * turn ) + ', 100%, 66%, 0.95)' );
+				fill.addColorStop( 0.55, 'hsla(' + hue + ', 95%, 55%, 0.5)' );
+				fill.addColorStop( 1, 'hsla(' + hue + ', 90%, 42%, 0.1)' );
+
+				return { fill: fill, crest: 'hsl(' + ( hue + 14 * turn ) + ', 100%, 78%)' };
+			} )
+		};
+
+		return viz.paints;
+	}
+
+	/**
+	 * Puts one wave's outline into the current path, left to right.
+	 */
+	function traceWave( g, wave, width, ground, now ) {
+		var steps = viz.small ? 40 : 72;
+		var room = ground * 0.86 * wave.tall;
+		var previousX = 0;
+		var previousY = 0;
+
+		for ( var i = 0; i <= steps; i++ ) {
+			var across = ( i / steps ) * 2 - 1;
+			// 0 in the middle, 1 at either edge.
+			var out = Math.abs( across );
+			var at = out * ( WAVE_BANDS - 1 );
+			var band = Math.min( WAVE_BANDS - 2, Math.floor( at ) );
+			var level = viz.bands[ band ] + ( viz.bands[ band + 1 ] - viz.bands[ band ] ) * ( at - band );
+			var sway = Math.sin( across * wave.swell + now * wave.drift * 6 );
+			var lift = 0.07 + ( level * ( 0.56 + sway * 0.26 ) ) + ( sway * 0.025 );
+
+			lift += viz.pulse * 0.13 * ( 1 - out );
+
+			for ( var r = 0; r < viz.rings.length; r++ ) {
+				if ( viz.rings[ r ] >= 0 ) {
+					var gap = ( out - viz.rings[ r ] ) / 0.1;
+
+					lift += 0.24 * ( 1 - viz.rings[ r ] * 0.75 ) * Math.exp( -gap * gap );
+				}
+			}
+
+			var x = ( i / steps ) * width;
+			// Eased into the ceiling, so a loud passage rounds off instead of going flat.
+			var y = ground - ( 1 - Math.exp( -1.5 * Math.max( 0, lift ) ) ) * room;
+
+			if ( 0 === i ) {
+				g.moveTo( x, y );
+			} else {
+				// Curving through the midpoints is what turns the steps into a wave.
+				g.quadraticCurveTo( previousX, previousY, ( previousX + x ) / 2, ( previousY + y ) / 2 );
+			}
+
+			previousX = x;
+			previousY = y;
+		}
+
+		g.lineTo( previousX, previousY );
+	}
+
+	function drawAmbientFrame( g, width, height, now, elapsed ) {
+		var ground = Math.max( 1, height - viz.floor );
+		var paints = wavePaints( g, width, height, ground );
+		var i;
+
+		trackBeat( now, elapsed );
+		readBands();
+
+		for ( i = 0; i < viz.rings.length; i++ ) {
+			if ( viz.rings[ i ] >= 0 ) {
+				viz.rings[ i ] += elapsed / 1100;
+
+				if ( viz.rings[ i ] > 1.25 ) {
+					viz.rings[ i ] = -1;
+				}
+			}
+		}
+
+		// Light adds up where the layers cross, instead of one covering the other.
+		g.globalCompositeOperation = 'lighter';
+
+		// The glow breathing up from the middle. One unit circle, stretched to fit.
+		g.save();
+		g.translate( width / 2, ground );
+		g.scale( width * ( 0.36 + viz.pulse * 0.08 ), ground * ( 0.72 + viz.pulse * 0.2 ) );
+		g.globalAlpha = 0.35 + viz.pulse * 0.45;
+		g.fillStyle = paints.glow;
+		g.fillRect( -1, -1, 2, 1 );
+		g.restore();
+
+		for ( i = 0; i < WAVES.length; i++ ) {
 			g.beginPath();
-			g.moveTo( point.x, point.y );
-			g.lineTo( point.x, top );
+			traceWave( g, WAVES[ i ], width, ground, now );
+
+			// The lit edge first, while the path is still open at the bottom.
+			g.globalAlpha = 0.5 + viz.pulse * 0.35;
+			g.lineWidth = 2;
+			g.strokeStyle = paints.waves[ i ].crest;
 			g.stroke();
 
-			var shaft = g.createLinearGradient( 0, point.y, 0, top );
-
-			shaft.addColorStop( 0, colours.base );
-			shaft.addColorStop( 0.65, colours.body );
-			shaft.addColorStop( 1, tip );
-
-			g.globalAlpha = alpha;
-			g.strokeStyle = shaft;
-			g.lineWidth = barWidth;
-
-			// Stroked with a round cap rather than filled: the cap gives each bar a
-			// lit tip, which is what makes the ring look like objects and not ticks.
-			g.beginPath();
-			g.moveTo( point.x, point.y );
-			g.lineTo( point.x, top );
-			g.stroke();
+			g.lineTo( width, ground );
+			g.lineTo( 0, ground );
+			g.closePath();
+			g.globalAlpha = WAVES[ i ].alpha + viz.pulse * 0.12;
+			g.fillStyle = paints.waves[ i ].fill;
+			g.fill();
 		}
 
 		g.globalAlpha = 1;
+		g.globalCompositeOperation = 'source-over';
 	}
 
 	/**
@@ -2056,6 +2193,8 @@
 			viz.last = 0;
 			// Picked up fresh on each start, so a changed theme or palette shows.
 			viz.colours = null;
+			viz.paints = null;
+			viz.floor = bar ? bar.offsetHeight : 0;
 			viz.small = window.innerWidth < 768 ||
 				!! ( window.matchMedia && window.matchMedia( '(pointer: coarse)' ).matches );
 			viz.frame = window.requestAnimationFrame( drawEq );

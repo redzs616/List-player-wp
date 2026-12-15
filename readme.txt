@@ -2,7 +2,7 @@
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.16.2
+Stable tag: 1.17.0
 License: GPL-2.0-or-later
 
 Kategóriákba rendezett zenelejátszó WordPress oldalra, nyilvános lejátszás- és
@@ -80,6 +80,18 @@ A token szándékosan nem az admin felületen állítható be — az adatbázisb
 tárolt token egy adatbázis-szivárgással együtt kerülne illetéktelen kézbe.
 
 == Fejlesztési állapot ==
+
+Elkészült (1.17.0 — fényhullámok az oszlopok helyett a képernyő alján):
+
+**Az ambiens vizualizáció új külsőt kapott.** A forgó oszlopgyűrű helyett három
+rétegben úszó fényhullám mozog a zenére: középen a basszus, a szélek felé a magas
+hangok. A lábdob ütésére az egész megemelkedik, és fénygyűrű fut ki a szélek felé.
+
+* A színt továbbra is a szóló szám adja.
+* Takarékosabb: kis felbontású vászon (legfeljebb 960 képpont széles), mindenhol
+  30 képkocka másodpercenként, maszk, elmosás és árnyék nélkül.
+* Az ütem felvillanása legfeljebb másodpercenként 3-4, és lágy.
+* Az `equalizer` értékei és a beállítás kapcsolója nem változott.
 
 Elkészült (1.16.2 — a jelölő-gyorsbillentyű a csúszka használata után is működik):
 

@@ -633,7 +633,7 @@ class PLP_Manual {
 		self::heading( 'ekvalizer', __( 'Az ambiens ekvalizér', 'pl-player' ) );
 		?>
 		<p class="plpm__p">
-			<?php esc_html_e( 'A vizualizáció a képernyő aljáról emelkedik fel, a tartalom mögött, enyhe perspektívában forgó gyűrűként. A sávokat a tényleges hangból számolja a Web Audio API — nem előre gyártott animáció. A színét a szóló szám adja, ugyanaz, ami a panel hátterét is.', 'pl-player' ); ?>
+			<?php esc_html_e( 'A vizualizáció a képernyő aljáról emelkedik fel, három rétegben úszó fényhullámként: középen a basszus, a szélek felé a magas hangok. A lábdob ütésére megemelkedik, és fénygyűrű fut ki a szélek felé. A mozgást a tényleges hangból számolja a Web Audio API — nem előre gyártott animáció. A színét a szóló szám adja, ugyanaz, ami a panel hátterét is.', 'pl-player' ); ?>
 		</p>
 		<?php
 		self::params(
@@ -652,7 +652,7 @@ class PLP_Manual {
 
 		self::note(
 			__( 'TELEFONON', 'pl-player' ),
-			__( 'Kis képernyőn a vizualizáció kevesebb sávval, alacsonyabb felbontással és másodpercenként 30 képkockával fut, hogy az oldal görgetése és a gombok ne akadjanak meg.', 'pl-player' )
+			__( 'A vizualizáció mindenhol kis felbontással és másodpercenként 30 képkockával fut, kis képernyőn még durvább rajzolattal, hogy az oldal görgetése és a gombok ne akadjanak meg.', 'pl-player' )
 		);
 
 		self::note(

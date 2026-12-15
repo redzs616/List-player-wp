@@ -332,7 +332,7 @@ class PLP_Settings_Page {
 								<label>
 									<input type="checkbox" name="<?php echo esc_attr( self::OPTION ); ?>[ambient]" value="1"
 										<?php checked( 1, (int) $settings['ambient'] ); ?> />
-									<?php esc_html_e( 'Zenére mozgó sávok a képernyő alján, lejátszás közben', 'pl-player' ); ?>
+									<?php esc_html_e( 'Zenére mozgó fényhullámok a képernyő alján, lejátszás közben', 'pl-player' ); ?>
 								</label>
 								<p class="description">
 									<?php esc_html_e( 'Kikapcsolva egyetlen oldalon sem jelenik meg, a Divi-modulos lejátszókon sem. Egy-egy lejátszón a shortcode equalizer="no" beállításával is kikapcsolható. A panelen belüli equalizer="hero" változatot ez a kapcsoló nem érinti.', 'pl-player' ); ?>
