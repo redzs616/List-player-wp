@@ -2,7 +2,7 @@
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.16.1
+Stable tag: 1.16.2
 License: GPL-2.0-or-later
 
 Kategóriákba rendezett zenelejátszó WordPress oldalra, nyilvános lejátszás- és
@@ -81,7 +81,14 @@ tárolt token egy adatbázis-szivárgással együtt kerülne illetéktelen kézb
 
 == Fejlesztési állapot ==
 
-Elkészült (1.16.1 — az alsó sáv listapanelje a sáv fölött nyílik; telefonon/tableten szerkesztőnek nem látszik a hangerő):
+Elkészült (1.16.2 — a jelölő-gyorsbillentyű a csúszka használata után is működik):
+
+Igazi Chrome-ban derült ki: tekerés után a fókusz a lejátszási (vagy hangerő-)
+csúszkán marad, és a gyorsbillentyű ezt gépelésnek vette, így nem tett jelölőt,
+a Chrome pedig kicsinyített. Mostantól csak a szöveges mezők (kereső, névmező,
+szövegdoboz) tiltják le; a szóköz és a nyilak a régi szabály szerint működnek.
+
+Elkészült (1.16.1 —az alsó sáv listapanelje a sáv fölött nyílik; telefonon/tableten szerkesztőnek nem látszik a hangerő):
 
 Az 1.16.0 élesítése után: a sáv listapanelje örökölte a lejátszók panelének
 `top: 12px` értékét, ezért a sáv tetejére préselődött; és 900 px alatt a hangerő

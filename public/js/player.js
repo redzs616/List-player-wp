@@ -3405,6 +3405,25 @@
 		return 'input' === tag || 'textarea' === tag || 'select' === tag || !! ( target && target.isContentEditable );
 	}
 
+	/** Input types that take no typed text: the marker shortcut is still free there. */
+	var NON_TEXT_INPUTS = /^(range|checkbox|radio|button|submit|reset|color|file|image)$/;
+
+	/**
+	 * Whether the focus is somewhere the keys type text. Narrower than isTyping on
+	 * purpose: after dragging the seek or volume slider the focus stays on it, and
+	 * that is exactly when a marker is wanted. Space and the arrows keep isTyping,
+	 * because on a slider the arrows move the slider itself.
+	 */
+	function isTextEntry( target ) {
+		var tag = target && target.tagName ? target.tagName.toLowerCase() : '';
+
+		if ( 'input' === tag ) {
+			return ! NON_TEXT_INPUTS.test( String( target.type || 'text' ).toLowerCase() );
+		}
+
+		return 'textarea' === tag || !! ( target && target.isContentEditable );
+	}
+
 	function wireAudio() {
 		audio.addEventListener( 'play', function () {
 			hasPlayed = true;
@@ -3482,7 +3501,7 @@
 			// Only taken over when it can actually do its job: for anyone else, and
 			// while typing, the keys keep whatever the browser does with them.
 			if ( isHotkey( markHotkey, event ) ) {
-				if ( currentItem && mayEdit( currentItem ) && ! isTyping( event.target ) ) {
+				if ( currentItem && mayEdit( currentItem ) && ! isTextEntry( event.target ) ) {
 					// Ctrl+Shift+- also zooms out in Chrome; this stops that.
 					event.preventDefault();
 
