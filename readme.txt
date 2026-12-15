@@ -2,7 +2,7 @@
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.18.0
+Stable tag: 1.18.1
 License: GPL-2.0-or-later
 
 Kategóriákba rendezett zenelejátszó WordPress oldalra, nyilvános lejátszás- és
@@ -80,6 +80,11 @@ A token szándékosan nem az admin felületen állítható be — az adatbázisb
 tárolt token egy adatbázis-szivárgással együtt kerülne illetéktelen kézbe.
 
 == Fejlesztési állapot ==
+
+Elkészült (1.18.1 — a hullámforma magassága):
+
+* A téma vagy az egyéni CSS, ha minden csúszkát rögzített magasságra állít
+  (!important-tal), már nem nyomja laposra a hullámformát: az megtartja a 64 pixelt.
 
 Elkészült (1.18.0 — hullámforma a kiemelt panel csúszkája helyén):
 

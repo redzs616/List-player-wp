@@ -524,6 +524,13 @@
 	height: 64px;
 }
 
+/* A theme or a customiser often pins every range input to a fixed height with
+   !important, and the wave would shrink to that. The extra selectors only exist to
+   outweigh such a rule (a live site had one at 18px); they add no look of their own. */
+html body .plp .plp-hero__track.has-wave input.plp-hero__seek[type="range"] {
+	height: 64px !important;
+}
+
 .plp-hero__track.has-wave .plp-hero__seek::-webkit-slider-runnable-track {
 	height: 64px;
 	background: transparent;
