@@ -161,6 +161,43 @@ class PLP_Rest {
 			)
 		);
 
+		// Anyone may read the drawing; only someone who can edit the track may have its
+		// samples cut and store a new one.
+		register_rest_route(
+			self::NAMESPACE_V1,
+			'/tracks/(?P<id>\d+)/waveform',
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( __CLASS__, 'get_waveform' ),
+					'permission_callback' => '__return_true',
+				),
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( __CLASS__, 'post_waveform' ),
+					'permission_callback' => array( __CLASS__, 'can_edit_track' ),
+					'args'                => array(
+						'levels' => array(
+							'type'     => 'array',
+							'required' => true,
+							'maxItems' => PLP_Waveform::POINTS,
+							'items'    => array( 'type' => 'number' ),
+						),
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE_V1,
+			'/tracks/(?P<id>\d+)/waveform/samples',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( __CLASS__, 'get_waveform_samples' ),
+				'permission_callback' => array( __CLASS__, 'can_edit_track' ),
+			)
+		);
+
 		// Playlist writing is a privileged action, so unlike the play and like routes
 		// these demand a logged-in user with the right capability. A nonce is fine here
 		// precisely because admin pages are not page-cached.
@@ -657,6 +694,81 @@ class PLP_Rest {
 		);
 
 		return self::no_store( rest_ensure_response( $result ) );
+	}
+
+	/**
+	 * The loudness outline of a track.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function get_waveform( WP_REST_Request $request ) {
+		$post_id = absint( $request['id'] );
+
+		if ( ! PLP_Source::is_playable( $post_id ) ) {
+			return new WP_Error( 'plp_not_found', __( 'Nincs ilyen szám.', 'pl-player' ), array( 'status' => 404 ) );
+		}
+
+		$points   = PLP_Waveform::get( $post_id );
+		$response = rest_ensure_response(
+			array(
+				'id'      => $post_id,
+				'points'  => $points,
+				'missing' => ! $points && PLP_Waveform::is_missing( $post_id ),
+			)
+		);
+
+		// "Not yet" must not be remembered for a week by a page cache.
+		if ( ! $points ) {
+			do_action( 'litespeed_control_set_nocache', 'pl-player waveform' );
+			$response->header( 'Cache-Control', 'no-store, max-age=0' );
+		}
+
+		return $response;
+	}
+
+	/**
+	 * Stores the outline an editor's browser measured.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function post_waveform( WP_REST_Request $request ) {
+		$post_id = absint( $request['id'] );
+		$points  = PLP_Waveform::save( $post_id, (array) $request['levels'] );
+
+		if ( ! $points ) {
+			return new WP_Error( 'plp_bad_waveform', __( 'A hullámformát nem lehetett elmenteni.', 'pl-player' ), array( 'status' => 400 ) );
+		}
+
+		return rest_ensure_response(
+			array(
+				'id'     => $post_id,
+				'points' => $points,
+			)
+		);
+	}
+
+	/**
+	 * Sends the samples the outline is measured from, as an MP3.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_Error|void
+	 */
+	public static function get_waveform_samples( WP_REST_Request $request ) {
+		$data = PLP_Waveform::samples( absint( $request['id'] ) );
+
+		if ( '' === $data ) {
+			return new WP_Error( 'plp_no_samples', __( 'Ebből a fájlból nem készíthető hullámforma.', 'pl-player' ), array( 'status' => 422 ) );
+		}
+
+		do_action( 'litespeed_control_set_nocache', 'pl-player waveform' );
+		nocache_headers();
+		header( 'Content-Type: audio/mpeg' );
+		header( 'Content-Length: ' . strlen( $data ) );
+
+		echo $data; // phpcs:ignore WordPress.Security.EscapeOutput
+		exit;
 	}
 
 	/**

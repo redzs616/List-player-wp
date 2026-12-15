@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Lejátszási Lista Player
  * Description:       Kategóriákba rendezett zenelejátszó, nyilvános lejátszás- és like-statisztikával.
- * Version:           1.17.0
+ * Version:           1.18.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * License:           GPL-2.0-or-later
@@ -15,7 +15,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PLP_VERSION', '1.17.0' );
+define( 'PLP_VERSION', '1.18.0' );
 define( 'PLP_DB_VERSION', '2' );
 define( 'PLP_FILE', __FILE__ );
 define( 'PLP_PATH', plugin_dir_path( __FILE__ ) );
@@ -33,6 +33,7 @@ require_once PLP_PATH . 'includes/class-plp-manual.php';
 require_once PLP_PATH . 'includes/class-plp-importer.php';
 require_once PLP_PATH . 'includes/class-plp-source.php';
 require_once PLP_PATH . 'includes/class-plp-visitor.php';
+require_once PLP_PATH . 'includes/class-plp-waveform.php';
 require_once PLP_PATH . 'includes/class-plp-stats.php';
 require_once PLP_PATH . 'includes/class-plp-rest.php';
 require_once PLP_PATH . 'includes/class-plp-renderer.php';

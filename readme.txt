@@ -2,7 +2,7 @@
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.17.0
+Stable tag: 1.18.0
 License: GPL-2.0-or-later
 
 Kategóriákba rendezett zenelejátszó WordPress oldalra, nyilvános lejátszás- és
@@ -80,6 +80,20 @@ A token szándékosan nem az admin felületen állítható be — az adatbázisb
 tárolt token egy adatbázis-szivárgással együtt kerülne illetéktelen kézbe.
 
 == Fejlesztési állapot ==
+
+Elkészült (1.18.0 — hullámforma a kiemelt panel csúszkája helyén):
+
+**A kiemelt panel csúszkája mögött a szám hangrajza látszik.** A lejátszott rész
+a kiemelő színt kapja, és egy függőleges vonal mutatja, hol tart a lejátszás. A
+jelölők ugyanarra a rajzra esnek, kattintásra és húzásra ugyanúgy teker.
+
+* A rajzot számonként egyszer kell elkészíteni, utána a szerver tárolja. Ha
+  szerkesztő indít el egy olyan számot, amelynek még nincs, a böngészője elkészíti.
+  Az összes egyszerre: Hangelemzés oldal → „Hiányzó hullámformák elkészítése”.
+* Nem kell hozzá a teljes fájl: a szerver 240 rövid mintát vág ki belőle (kb. 5 MB).
+* Csak a feltöltések mappájában lévő MP3-hoz készül; más számnál marad a csúszka.
+* A képernyő alján a fényhullámok éle neonként világít, és minden ütemnél
+  szikrák repülnek fel a csúcsokról.
 
 Elkészült (1.17.0 — fényhullámok az oszlopok helyett a képernyő alján):
 

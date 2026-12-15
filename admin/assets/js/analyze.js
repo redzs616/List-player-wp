@@ -28,6 +28,9 @@
 	var running = false;
 	var ctx = null;
 
+	/** Drawing waveforms instead of measuring tempo and mood. */
+	var waves = false;
+
 	/* ------------------------------------------------------------------
 	 * Helpers
 	 * --------------------------------------------------------------- */
@@ -437,6 +440,20 @@
 		var track = queue[ index ];
 		var $row = addRow( track );
 
+		if ( waves ) {
+			window.PLPWaveMaker( PLPAnalyze.rest + '/tracks/' + track.id + '/waveform', PLPAnalyze.restNonce ).then( function () {
+				$row.find( '[data-state]' ).text( PLPAnalyze.i18n.done ).addClass( 'plp-ok' );
+			} ).catch( function () {
+				$row.find( '[data-state]' ).text( PLPAnalyze.i18n.failed ).addClass( 'plp-bad' );
+			} ).then( function () {
+				index++;
+				progress( index, queue.length );
+				step();
+			} );
+
+			return;
+		}
+
 		measure( track ).then( function ( result ) {
 			var wantCover = $( '#plp-make-covers' ).is( ':checked' ) && ! track.hasCover;
 			var cover = '';
@@ -489,14 +506,14 @@
 
 	function stop() {
 		running = false;
-		$( '#plp-analyze-start' ).prop( 'disabled', false );
+		$( '#plp-analyze-start, #plp-waves-start' ).prop( 'disabled', false );
 		$( '#plp-analyze-stop' ).prop( 'disabled', true );
 		$( '#plp-analyze-spinner' ).removeClass( 'is-active' );
 	}
 
 	function start() {
 		clearFail();
-		$( '#plp-analyze-start' ).prop( 'disabled', true );
+		$( '#plp-analyze-start, #plp-waves-start' ).prop( 'disabled', true );
 		$( '#plp-analyze-spinner' ).addClass( 'is-active' );
 		$( '#plp-analyze-label' ).text( PLPAnalyze.i18n.loading );
 		$( '#plp-analyze-progress' ).prop( 'hidden', false );
@@ -504,6 +521,7 @@
 		$.post( PLPAnalyze.ajaxUrl, {
 			action: 'plp_analyze_queue',
 			nonce: PLPAnalyze.nonce,
+			waves: waves ? '1' : '0',
 			redo: $( '#plp-redo' ).is( ':checked' ) ? '1' : '0'
 		} ).done( function ( response ) {
 			if ( ! response || ! response.success ) {
@@ -535,7 +553,14 @@
 	}
 
 	$( function () {
-		$( '#plp-analyze-start' ).on( 'click', start );
+		$( '#plp-analyze-start' ).on( 'click', function () {
+			waves = false;
+			start();
+		} );
+		$( '#plp-waves-start' ).on( 'click', function () {
+			waves = true;
+			start();
+		} );
 		$( '#plp-analyze-stop' ).on( 'click', function () {
 			running = false;
 		} );

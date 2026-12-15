@@ -117,6 +117,11 @@ class PLP_Shortcode {
 			)
 		);
 
+		// Whoever may edit tracks draws the missing waveforms simply by listening.
+		if ( current_user_can( 'edit_posts' ) ) {
+			$config['waveMaker'] = PLP_URL . 'public/js/wave-maker.js?ver=' . PLP_VERSION;
+		}
+
 		wp_localize_script( 'plp-player', 'PLPlayer', $config );
 	}
 

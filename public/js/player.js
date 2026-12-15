@@ -683,6 +683,7 @@
 		paintBar( item );
 		paintHero( item, list );
 		loadDepth( item, list );
+		loadWave( item, list );
 		setMediaSession( item );
 
 		if ( autoplay ) {
@@ -988,6 +989,164 @@
 		} ).catch( function () {
 			hero.depth.hidden = true;
 		} );
+	}
+
+	/* ------------------------------------------------------------------
+	 * Waveform behind the hero seek bar
+	 *
+	 * Drawn twice, once dim and once in the accent colour, and the bright copy is
+	 * clipped at the playhead. Playback therefore redraws nothing: it moves one clip.
+	 * --------------------------------------------------------------- */
+
+	var waves = {};
+
+	function clearWave( hero ) {
+		hero.wavePoints = null;
+
+		if ( hero.wave ) {
+			hero.wave.hidden = true;
+			hero.wave.parentNode.classList.remove( 'has-wave' );
+		}
+	}
+
+	function loadWave( item, list ) {
+		var hero = heroOf( list );
+
+		if ( ! hero || ! hero.seek ) {
+			return;
+		}
+
+		var id = item.getAttribute( 'data-id' );
+
+		// A slow answer for the previous track must not land on this one.
+		hero.waveFor = id;
+
+		var show = function ( points ) {
+			waves[ id ] = points;
+
+			if ( hero.waveFor === id ) {
+				drawWave( hero, points );
+			}
+		};
+
+		if ( waves[ id ] ) {
+			show( waves[ id ] );
+
+			return;
+		}
+
+		clearWave( hero );
+
+		request( '/tracks/' + id + '/waveform' ).then( function ( data ) {
+			if ( data && data.points && data.points.length ) {
+				show( data.points );
+			} else if ( data && data.missing && PLPlayer.nonce && PLPlayer.waveMaker ) {
+				makeWave( id ).then( show ).catch( function () {} );
+			}
+		} ).catch( function () {} );
+	}
+
+	/**
+	 * Has the outline made, when the person listening may edit the track.
+	 */
+	function makeWave( id ) {
+		return new Promise( function ( resolve, reject ) {
+			if ( window.PLPWaveMaker ) {
+				resolve();
+
+				return;
+			}
+
+			var script = document.createElement( 'script' );
+
+			script.src = PLPlayer.waveMaker;
+			script.onload = resolve;
+			script.onerror = reject;
+			document.head.appendChild( script );
+		} ).then( function () {
+			return window.PLPWaveMaker( PLPlayer.rest + '/tracks/' + id + '/waveform', PLPlayer.nonce );
+		} );
+	}
+
+	function drawWave( hero, points ) {
+		var track = hero.seek.parentNode;
+
+		if ( ! hero.wave ) {
+			hero.wave = document.createElement( 'span' );
+			hero.wave.className = 'plp-hero__wave';
+			hero.wave.setAttribute( 'aria-hidden', 'true' );
+			hero.wave.appendChild( document.createElement( 'canvas' ) );
+			hero.wave.appendChild( document.createElement( 'canvas' ) );
+			track.insertBefore( hero.wave, track.firstChild );
+
+			if ( window.ResizeObserver ) {
+				new ResizeObserver( function () {
+					if ( hero.wavePoints ) {
+						paintWave( hero );
+					}
+				} ).observe( hero.wave );
+			}
+		}
+
+		hero.wavePoints = points;
+		hero.wave.hidden = false;
+		track.classList.add( 'has-wave' );
+		paintWave( hero );
+		paintPlayhead( hero );
+	}
+
+	function paintWave( hero ) {
+		var points = hero.wavePoints;
+		var width = hero.wave.clientWidth;
+		var height = hero.wave.clientHeight;
+
+		if ( ! width || ! height ) {
+			return;
+		}
+
+		var ratio = Math.min( 2, window.devicePixelRatio || 1 );
+		// Three pixels a bar is the narrowest that still reads as bars; on a phone
+		// neighbours are merged into one.
+		var bars = Math.min( points.length, Math.floor( width / 3 ) );
+		var slot = width / bars;
+		var accent = getComputedStyle( hero.wave ).getPropertyValue( '--plp-accent' ).trim() || '#4a9eff';
+
+		[ 'rgba(255, 255, 255, 0.34)', accent ].forEach( function ( colour, layer ) {
+			var canvas = hero.wave.children[ layer ];
+			var g = canvas.getContext( '2d' );
+
+			canvas.width = Math.round( width * ratio );
+			canvas.height = Math.round( height * ratio );
+			g.scale( ratio, ratio );
+			g.fillStyle = colour;
+
+			for ( var i = 0; i < bars; i++ ) {
+				var from = Math.floor( i * points.length / bars );
+				var to = Math.max( from + 1, Math.floor( ( i + 1 ) * points.length / bars ) );
+				var peak = 0;
+
+				for ( var j = from; j < to; j++ ) {
+					peak = Math.max( peak, points[ j ] );
+				}
+
+				var tall = Math.max( 2, ( peak / 100 ) * height );
+
+				g.fillRect( i * slot, ( height - tall ) / 2, Math.max( 1, slot - 1 ), tall );
+			}
+		} );
+	}
+
+	/**
+	 * Moves the edge between the played and the coming part.
+	 */
+	function paintPlayhead( hero ) {
+		if ( ! hero || ! hero.wavePoints ) {
+			return;
+		}
+
+		var done = ( parseInt( hero.seek.value, 10 ) || 0 ) / 10;
+
+		hero.wave.style.setProperty( '--plp-done', done + '%' );
 	}
 
 	/**
@@ -1577,6 +1736,11 @@
 		// The wave bands, and the light rings a beat sends out from the middle.
 		bands: null,
 		rings: [ -1, -1, -1 ],
+		// Sparks thrown up from the crest on a beat, and the crest they start from.
+		sparks: [],
+		crest: null,
+		crestSteps: 0,
+		beat: false,
 		// Beat detection: the bass right now against its own recent average.
 		spectrum: null,
 		bassAverage: 0,
@@ -1901,9 +2065,10 @@
 	 * The spectrum is mirrored around the middle, bass in the centre and treble at the
 	 * edges, and drawn as soft waves instead of bars. Every beat lifts the whole thing
 	 * and sends a ring of light outwards along the waves, so the rhythm is visible
-	 * even out of the corner of an eye.
+	 * even out of the corner of an eye. The edges glow like neon, and sparks fly off the
+	 * crest on the beat.
 	 *
-	 * Cheap on purpose: six paths and a glow per frame on a small canvas, gradients
+	 * Cheap on purpose: a few paths and a glow per frame on a small canvas, gradients
 	 * cached, no blur, no shadow, no library.
 	 */
 	var WAVE_BANDS = 14;
@@ -1943,6 +2108,7 @@
 		if ( climbing && bass > 0.004 && bass > viz.bassAverage * 1.1 && now - viz.lastBeat > 280 ) {
 			viz.lastBeat = now;
 			viz.pulse = 1;
+			viz.beat = true;
 
 			// The ring that has travelled furthest makes way for the new one.
 			var oldest = 0;
@@ -2020,7 +2186,12 @@
 				fill.addColorStop( 0.55, 'hsla(' + hue + ', 95%, 55%, 0.5)' );
 				fill.addColorStop( 1, 'hsla(' + hue + ', 90%, 42%, 0.1)' );
 
-				return { fill: fill, crest: 'hsl(' + ( hue + 14 * turn ) + ', 100%, 78%)' };
+				return {
+					fill: fill,
+					crest: 'hsl(' + ( hue + 14 * turn ) + ', 100%, 78%)',
+					// The core of the neon edge: nearly white, tinted just enough to belong.
+					hot: 'hsl(' + ( hue + 14 * turn ) + ', 100%, 92%)'
+				};
 			} )
 		};
 
@@ -2030,7 +2201,7 @@
 	/**
 	 * Puts one wave's outline into the current path, left to right.
 	 */
-	function traceWave( g, wave, width, ground, now ) {
+	function traceWave( g, wave, width, ground, now, crest ) {
 		var steps = viz.small ? 40 : 72;
 		var room = ground * 0.86 * wave.tall;
 		var previousX = 0;
@@ -2059,6 +2230,11 @@
 			var x = ( i / steps ) * width;
 			// Eased into the ceiling, so a loud passage rounds off instead of going flat.
 			var y = ground - ( 1 - Math.exp( -1.5 * Math.max( 0, lift ) ) ) * room;
+
+			if ( crest ) {
+				crest[ i * 2 ] = x;
+				crest[ i * 2 + 1 ] = y;
+			}
 
 			if ( 0 === i ) {
 				g.moveTo( x, y );
@@ -2104,14 +2280,29 @@
 		g.fillRect( -1, -1, 2, 1 );
 		g.restore();
 
+		if ( ! viz.crest ) {
+			viz.crest = new Float32Array( 2 * 73 );
+		}
+
+		g.lineJoin = 'round';
+
 		for ( i = 0; i < WAVES.length; i++ ) {
 			g.beginPath();
-			traceWave( g, WAVES[ i ], width, ground, now );
+			// The tallest wave is the one the sparks fly from.
+			traceWave( g, WAVES[ i ], width, ground, now, 0 === i ? viz.crest : null );
 
-			// The lit edge first, while the path is still open at the bottom.
-			g.globalAlpha = 0.5 + viz.pulse * 0.35;
-			g.lineWidth = 2;
+			// The lit edge first, while the path is still open at the bottom. Three strokes,
+			// wide and faint to narrow and hot, make a neon tube without any blur.
 			g.strokeStyle = paints.waves[ i ].crest;
+			g.lineWidth = 9;
+			g.globalAlpha = 0.1 + viz.pulse * 0.16;
+			g.stroke();
+			g.lineWidth = 4;
+			g.globalAlpha = 0.26 + viz.pulse * 0.3;
+			g.stroke();
+			g.strokeStyle = paints.waves[ i ].hot;
+			g.lineWidth = 1.5;
+			g.globalAlpha = 0.75 + viz.pulse * 0.25;
 			g.stroke();
 
 			g.lineTo( width, ground );
@@ -2122,8 +2313,62 @@
 			g.fill();
 		}
 
+		throwSparks( g, paints.waves[ 0 ].hot, ground, elapsed );
+
 		g.globalAlpha = 1;
 		g.globalCompositeOperation = 'source-over';
+	}
+
+	/**
+	 * Sparks off the crest: a handful on every beat, thrown up, pulled back by gravity,
+	 * gone in a second. Added to the same additive pass as the waves, so they glow.
+	 */
+	function throwSparks( g, colour, ground, elapsed ) {
+		var i;
+
+		if ( viz.beat ) {
+			viz.beat = false;
+
+			var wanted = viz.small ? 3 : 8;
+
+			for ( i = 0; i < wanted && viz.sparks.length < 48; i++ ) {
+				var at = Math.floor( Math.random() * ( viz.small ? 41 : 73 ) );
+				var y = viz.crest[ at * 2 + 1 ];
+
+				// A crest lying on the ground has nothing to throw.
+				if ( y < ground - 8 ) {
+					viz.sparks.push( {
+						x: viz.crest[ at * 2 ],
+						y: y,
+						vx: ( Math.random() - 0.5 ) * 0.05,
+						vy: -( 0.07 + Math.random() * 0.17 ),
+						life: 1,
+						size: 1 + Math.random() * 1.6
+					} );
+				}
+			}
+		}
+
+		g.fillStyle = colour;
+
+		for ( i = viz.sparks.length - 1; i >= 0; i-- ) {
+			var spark = viz.sparks[ i ];
+
+			spark.life -= elapsed / 1000;
+
+			if ( spark.life <= 0 ) {
+				viz.sparks.splice( i, 1 );
+				continue;
+			}
+
+			spark.vy += elapsed * 0.00022;
+			spark.x += spark.vx * elapsed;
+			spark.y += spark.vy * elapsed;
+
+			g.globalAlpha = spark.life;
+			// Stretched along the way it is moving, so it reads as a streak.
+			g.fillRect( spark.x - spark.size / 2, spark.y, spark.size, spark.size * ( 1.5 + Math.abs( spark.vy ) * 14 ) );
+		}
 	}
 
 	/**
@@ -2371,6 +2616,8 @@
 			hero.seek.value = slider.value;
 		}
 
+		paintPlayhead( hero );
+
 		if ( bar && els.seek && els.seek !== slider ) {
 			els.seek.value = slider.value;
 		}
@@ -2454,6 +2701,8 @@
 			if ( hero.seek && null !== ratio && ! scrubbing ) {
 				hero.seek.value = String( ratio );
 			}
+
+			paintPlayhead( hero );
 		}
 	}
 
@@ -3340,6 +3589,7 @@
 				audio.src = first.getAttribute( 'data-audio' );
 				paintHero( first, list );
 				loadDepth( first, list );
+				loadWave( first, list );
 			}
 		}
 

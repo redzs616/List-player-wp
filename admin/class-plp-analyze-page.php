@@ -60,7 +60,8 @@ class PLP_Analyze_Page {
 		}
 
 		wp_enqueue_style( 'plp-analyze', PLP_URL . 'admin/assets/css/analyze.css', array(), PLP_VERSION );
-		wp_enqueue_script( 'plp-analyze', PLP_URL . 'admin/assets/js/analyze.js', array( 'jquery' ), PLP_VERSION, true );
+		wp_enqueue_script( 'plp-wave-maker', PLP_URL . 'public/js/wave-maker.js', array(), PLP_VERSION, true );
+		wp_enqueue_script( 'plp-analyze', PLP_URL . 'admin/assets/js/analyze.js', array( 'jquery', 'plp-wave-maker' ), PLP_VERSION, true );
 
 		wp_localize_script(
 			'plp-analyze',
@@ -68,6 +69,8 @@ class PLP_Analyze_Page {
 			array(
 				'ajaxUrl' => admin_url( 'admin-ajax.php' ),
 				'nonce'   => wp_create_nonce( 'plp_analyze' ),
+				'rest'      => esc_url_raw( rest_url( 'plplayer/v1' ) ),
+				'restNonce' => wp_create_nonce( 'wp_rest' ),
 				'i18n'    => array(
 					'loading'  => __( 'Sor betöltése…', 'pl-player' ),
 					'working'  => __( 'Elemzés…', 'pl-player' ),
@@ -127,6 +130,9 @@ class PLP_Analyze_Page {
 				<button type="button" class="button button-primary button-large" id="plp-analyze-start">
 					<?php esc_html_e( 'Elemzés indítása', 'pl-player' ); ?>
 				</button>
+				<button type="button" class="button button-large" id="plp-waves-start">
+					<?php esc_html_e( 'Hiányzó hullámformák elkészítése', 'pl-player' ); ?>
+				</button>
 				<button type="button" class="button" id="plp-analyze-stop" disabled>
 					<?php esc_html_e( 'Megállítás', 'pl-player' ); ?>
 				</button>
@@ -185,7 +191,8 @@ class PLP_Analyze_Page {
 	public static function ajax_queue() {
 		self::verify();
 
-		$redo = isset( $_POST['redo'] ) && '1' === $_POST['redo'];
+		$waves = isset( $_POST['waves'] ) && '1' === $_POST['waves'];
+		$redo  = isset( $_POST['redo'] ) && '1' === $_POST['redo'];
 
 		$args = array(
 			'post_type'           => PLP_Source::post_types(),
@@ -197,7 +204,7 @@ class PLP_Analyze_Page {
 			'order'               => 'DESC',
 		);
 
-		if ( ! $redo ) {
+		if ( ! $redo && ! $waves ) {
 			$args['meta_query'] = array( // phpcs:ignore WordPress.DB.SlowDBQuery
 				array(
 					'key'     => PLP_Analysis::META_ANALYZED,
@@ -214,7 +221,7 @@ class PLP_Analyze_Page {
 
 			// Nothing to measure without a file; these are already flagged in the track
 			// list, so silently skipping them here is right.
-			if ( '' === $url ) {
+			if ( '' === $url || ( $waves && ! PLP_Waveform::is_missing( $post->ID ) ) ) {
 				continue;
 			}
 
