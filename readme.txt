@@ -2,7 +2,7 @@
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.18.1
+Stable tag: 1.18.2
 License: GPL-2.0-or-later
 
 Kategóriákba rendezett zenelejátszó WordPress oldalra, nyilvános lejátszás- és
@@ -80,6 +80,16 @@ A token szándékosan nem az admin felületen állítható be — az adatbázisb
 tárolt token egy adatbázis-szivárgással együtt kerülne illetéktelen kézbe.
 
 == Fejlesztési állapot ==
+
+Elkészült (1.18.2 — a lejátszó követi a bejegyzés hangfájlját):
+
+* A nem a bővítményben létrehozott bejegyzéseknél (például podcast) a lejátszó
+  eddig csak egyszer olvasta ki a hangfájl címét: ha később kicserélted a fájlt
+  a bejegyzésben, továbbra is a régit kérte. Mostantól mentéskor újra elolvassa
+  az `enclosure` mezőt és az `[audio]` kódot. Elég a bejegyzésen a „Frissítés”.
+* Olyan fájlra, amely nincs meg a feltöltések között, nem vált át, így egy
+  elavult kód nem némít el egy működő számot.
+* A „Lejátszó” menüben létrehozott számoknál semmi nem változik.
 
 Elkészült (1.18.1 — a hullámforma magassága):
 

@@ -15,9 +15,18 @@ defined( 'ABSPATH' ) || exit;
  * `enclosure` meta field, in an `[audio]` shortcode, or simply as an attachment.
  * This class hides that difference from the rest of the plugin, and the first time
  * it resolves a post it writes the answer into the same meta a track uses. No
- * migration, no duplicated content: posts get adopted as they are played.
+ * migration, no duplicated content: posts get adopted as they are played, and are
+ * read again when they are saved.
  */
 class PLP_Source {
+
+	/**
+	 * Keeps adopted posts in step with what they name.
+	 */
+	public static function init() {
+		// After the meta boxes and the REST controller have written their fields.
+		add_action( 'wp_after_insert_post', array( __CLASS__, 'follow_post' ), 10, 2 );
+	}
 
 	/**
 	 * Post types the player is allowed to include.
@@ -144,6 +153,59 @@ class PLP_Source {
 			return;
 		}
 
+		self::store( $post_id, $resolved );
+
+		add_post_meta( $post_id, '_pl_plays', 0, true );
+		add_post_meta( $post_id, '_pl_likes', 0, true );
+	}
+
+	/**
+	 * Points an adopted post at the file it names now.
+	 *
+	 * A track is edited in its own panel. Every other post says which file it has in
+	 * its `enclosure` field or `[audio]` shortcode, and may be given another one at
+	 * any time; without this the player would go on asking for the first.
+	 *
+	 * Only what the post names outright is followed, and never towards a file that is
+	 * not there: a stale shortcode must not silence a track that plays.
+	 *
+	 * @param int     $post_id Post ID.
+	 * @param WP_Post $post    Saved post.
+	 */
+	public static function follow_post( $post_id, $post ) {
+		if ( PLP_Post_Types::TRACK === $post->post_type
+			|| in_array( $post->post_status, array( 'trash', 'auto-draft' ), true )
+			|| ! in_array( $post->post_type, self::post_types(), true ) ) {
+			return;
+		}
+
+		// Not adopted yet: the first play reads the post as it is then.
+		if ( '' === (string) get_post_meta( $post_id, '_pl_source_type', true ) ) {
+			return;
+		}
+
+		foreach ( self::declared_urls( $post_id ) as $url ) {
+			if ( self::is_lost( $url ) ) {
+				continue;
+			}
+
+			if ( self::bare_url( $url ) !== self::bare_url( self::audio_url( $post_id ) ) ) {
+				// The length belonged to the old file.
+				delete_post_meta( $post_id, '_pl_duration' );
+				self::store( $post_id, self::describe( $url ) );
+			}
+
+			return;
+		}
+	}
+
+	/**
+	 * Writes a resolved file into the meta a track uses.
+	 *
+	 * @param int                                                  $post_id  Post ID.
+	 * @param array{url:string,attachment_id:int,source:string} $resolved File found.
+	 */
+	private static function store( $post_id, array $resolved ) {
 		update_post_meta( $post_id, '_pl_source_type', $resolved['source'] );
 		update_post_meta( $post_id, '_pl_attachment_id', $resolved['attachment_id'] );
 		update_post_meta(
@@ -155,9 +217,33 @@ class PLP_Source {
 		if ( $resolved['attachment_id'] ) {
 			self::backfill_id3( $post_id, $resolved['attachment_id'] );
 		}
+	}
 
-		add_post_meta( $post_id, '_pl_plays', 0, true );
-		add_post_meta( $post_id, '_pl_likes', 0, true );
+	/**
+	 * An address without what may differ between two spellings of one file.
+	 *
+	 * @param string $url File URL.
+	 * @return string
+	 */
+	private static function bare_url( $url ) {
+		return rawurldecode( (string) preg_replace( '#^https?:#', '', (string) $url ) );
+	}
+
+	/**
+	 * Whether an address points into this site's uploads at a file that is gone.
+	 *
+	 * Anything elsewhere cannot be checked, and is taken at its word.
+	 *
+	 * @param string $url File URL.
+	 * @return bool
+	 */
+	private static function is_lost( $url ) {
+		$uploads = wp_get_upload_dir();
+		$base    = self::bare_url( $uploads['baseurl'] ) . '/';
+		$url     = self::bare_url( strtok( $url, '?#' ) );
+
+		return 0 === strpos( $url, $base )
+			&& ! file_exists( $uploads['basedir'] . '/' . substr( $url, strlen( $base ) ) );
 	}
 
 	/**
@@ -199,26 +285,10 @@ class PLP_Source {
 			'source'        => '',
 		);
 
-		// 1. Podcast plugins put the file in the core `enclosure` meta, one value per
-		//    line with the URL first.
-		$enclosure = (string) get_post_meta( $post_id, 'enclosure', true );
-		if ( '' !== $enclosure ) {
-			$first = trim( (string) strtok( $enclosure, "\n" ) );
-
-			if ( $first && wp_http_validate_url( $first ) ) {
-				return self::describe( $first );
-			}
-		}
-
-		// 2. An [audio] shortcode in the content — how the podcast episodes on this
-		//    site carry their file.
-		$content = (string) get_post_field( 'post_content', $post_id );
-		if ( '' !== $content && has_shortcode( $content, 'audio' ) ) {
-			$url = self::url_from_shortcode( $content );
-
-			if ( '' !== $url ) {
-				return self::describe( $url );
-			}
+		// 1. and 2. What the post names outright.
+		$declared = self::declared_urls( $post_id );
+		if ( $declared ) {
+			return self::describe( $declared[0] );
 		}
 
 		// 3. Any audio file attached to the post.
@@ -237,6 +307,40 @@ class PLP_Source {
 		}
 
 		return $empty;
+	}
+
+	/**
+	 * The addresses a post names itself, the one that counts most first.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return string[]
+	 */
+	private static function declared_urls( $post_id ) {
+		$urls = array();
+
+		// 1. Podcast plugins put the file in the core `enclosure` meta, one value per
+		//    line with the URL first.
+		$enclosure = (string) get_post_meta( $post_id, 'enclosure', true );
+		if ( '' !== $enclosure ) {
+			$first = trim( (string) strtok( $enclosure, "\n" ) );
+
+			if ( $first && wp_http_validate_url( $first ) ) {
+				$urls[] = $first;
+			}
+		}
+
+		// 2. An [audio] shortcode in the content — how the podcast episodes on this
+		//    site carry their file.
+		$content = (string) get_post_field( 'post_content', $post_id );
+		if ( '' !== $content && has_shortcode( $content, 'audio' ) ) {
+			$url = self::url_from_shortcode( $content );
+
+			if ( '' !== $url ) {
+				$urls[] = $url;
+			}
+		}
+
+		return $urls;
 	}
 
 	/**
