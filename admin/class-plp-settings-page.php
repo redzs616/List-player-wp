@@ -110,6 +110,7 @@ class PLP_Settings_Page {
 			'github_repo'            => self::sanitize_repo( isset( $input['github_repo'] ) ? $input['github_repo'] : '' ),
 			'share_page'             => self::sanitize_page( isset( $input['share_page'] ) ? $input['share_page'] : 0 ),
 			'share_background'       => self::sanitize_image( isset( $input['share_background'] ) ? $input['share_background'] : 0 ),
+			'stats_genre_exclude'    => self::sanitize_name_list( isset( $input['stats_genre_exclude'] ) ? $input['stats_genre_exclude'] : '' ),
 		);
 
 		// A changed repository invalidates whatever release was cached for the old one.
@@ -240,6 +241,26 @@ class PLP_Settings_Page {
 	}
 
 	/**
+	 * Tidies a comma separated list of names: trimmed, no empties, no repeats.
+	 *
+	 * @param mixed $value Raw value.
+	 * @return string
+	 */
+	private static function sanitize_name_list( $value ) {
+		$names = array();
+
+		foreach ( explode( ',', sanitize_text_field( (string) $value ) ) as $name ) {
+			$name = trim( $name );
+
+			if ( '' !== $name ) {
+				$names[ plp_lower( $name ) ] = $name;
+			}
+		}
+
+		return implode( ', ', array_values( $names ) );
+	}
+
+	/**
 	 * Accepts a GitHub repository written as `owner/name`.
 	 *
 	 * A pasted repository URL is trimmed down rather than rejected — that is what most
@@ -331,6 +352,20 @@ class PLP_Settings_Page {
 								</label>
 								<p class="description">
 									<?php esc_html_e( 'Ez megmutatja a látogatóknak, mennyi forgalma van az oldalnak. Ha ezt nem szeretnéd kitenni, kapcsold ki — a top listák ettől függetlenül működnek.', 'pl-player' ); ?>
+								</p>
+							</td>
+						</tr>
+						<tr>
+							<th scope="row">
+								<label for="plp-genre-exclude"><?php esc_html_e( 'Műfajstatisztikából kihagyva', 'pl-player' ); ?></label>
+							</th>
+							<td>
+								<input type="text" class="large-text" id="plp-genre-exclude"
+									name="<?php echo esc_attr( self::OPTION ); ?>[stats_genre_exclude]"
+									value="<?php echo esc_attr( (string) $settings['stats_genre_exclude'] ); ?>"
+									placeholder="<?php esc_attr_e( 'pl. Összes Mix, Podcast', 'pl-player' ); ?>" />
+								<p class="description">
+									<?php esc_html_e( 'Vesszővel elválasztott kategórianevek, amelyek nem műfajok (gyűjtőkategória, sorozat), ezért ne szerepeljenek a statisztika műfaj-bontásában. A kis- és nagybetű nem számít; az azonos nevű kategóriák (pl. két Techno) egy sorba kerülnek.', 'pl-player' ); ?>
 								</p>
 							</td>
 						</tr>

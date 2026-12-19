@@ -1,6 +1,6 @@
 # Lejátszási Lista Player
 
-![Verzió](https://img.shields.io/badge/verzió-1.19.0-blue)
+![Verzió](https://img.shields.io/badge/verzió-1.20.0-blue)
 ![WordPress](https://img.shields.io/badge/WordPress-6.0%2B-21759b)
 ![PHP](https://img.shields.io/badge/PHP-7.4%2B-777bb4)
 ![Licenc](https://img.shields.io/badge/licenc-GPL--2.0%2B-green)
@@ -66,7 +66,7 @@ A bővítmény **két** shortcode-ot ad. Bárhová beírhatók, ahol a WordPress
 |---|---|
 | `[playlist_player]` | A lejátszó: listázza és lejátssza a zenét |
 | `[playlist_index]` | A lejátszási listák oldala: felsorolja őket, és rákattintva megnyitja |
-| `[playlist_stats]` | Nyilvános toplisták és forgalmi grafikon, önálló statisztika oldalhoz |
+| `[playlist_stats]` | Nyilvános statisztika: időszakválasztó, összesítő számok, grafikon, lapozható toplisták, műfajok, legfrissebb mixek |
 
 ### Kész példák, másolásra
 
@@ -139,11 +139,21 @@ Külön shortcode egy „Legnépszerűbb mixek" oldalhoz:
 
 | Paraméter | Alapérték | Leírás |
 |---|---|---|
-| `limit` | `10` | Hány szám szerepeljen egy listában |
+| `limit` | `10` | Hány szám legyen a toplisták egy lapján |
+| `max` | `50` | Meddig lapozható a toplista (legfeljebb 100) |
 | `show` | `both` | `plays`, `likes` vagy `both` |
-| `trend` | `yes` | Forgalmi grafikon megjelenítése |
-| `days` | `30` | A grafikon időszaka, 7–90 nap |
+| `trend` | `yes` | Forgalmi grafikon (7–90 napnál naponta, egy évnél hetente, minden időkre havonta) |
+| `days` | `30` | Az alapértelmezett időszak: `7`, `30`, `90`, `365` vagy `all` |
+| `periods` | `yes` | Időszakválasztó a blokk tetején |
+| `summary` | `yes` | Összesítő számok (lejátszás, kedvelés, lejátszott számok), változással az előző időszakhoz képest |
+| `genres` | `10` | Hány műfaj legyen a műfaj-bontásban (`0` = nincs) |
+| `recent` | `6` | Hány legfrissebb mix legyen a listában (`0` = nincs) |
 | `accent` | — | Kiemelő szín |
+
+Az időszak és a toplista lapja valódi URL (`?plp_period=90&plp_p=2`), tehát
+linkelhető, és a vissza gomb is működik; egy kis szkript a blokkot helyben cseréli,
+nem tölti újra az egész oldalt. Az egyedi hallgatók, a napszakok és a végighallgatás
+csak az admin statisztika oldalán látszik.
 
 A blokk a szerveren renderelődik, tehát page cache mellett néhány óráig állhat
 elavult adaton. Egy statisztika oldalnál ez elfogadható csere azért, hogy minden
@@ -688,8 +698,9 @@ modul** működése. Minden más darabot méréssel vagy futtatással ellenőriz
 - Nincs fordítási fájl. A bővítmény minden szövege eleve magyar, tehát a `.po` csak
   akkor kellene, ha angolul is kellene.
 - A `[playlist_stats]` blokk a szerveren renderelődik, tehát page cache mellett
-  néhány óráig állhat elavult adaton. Egy statisztika oldalnál ez jó csere azért, hogy
-  ne minden látogató indítson külön kérést.
+  legfeljebb egy óráig állhat elavult adaton (LiteSpeed alatt a blokk ennyire
+  rövidíti a lap élettartamát; `plp_stats_cache_ttl` szűrő). Egy statisztika oldalnál
+  ez jó csere azért, hogy ne minden látogató indítson külön kérést.
 - A hallgatási mérés kliensoldali, tehát elvben hamisítható. Aggregált, nyilvános
   megjelenítéshez ez elfogadható; pénzben elszámolt jogdíjhoz nem lenne elég.
 

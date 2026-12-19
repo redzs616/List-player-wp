@@ -20,6 +20,7 @@ class PLP_Stats {
 	const EVENT_COMPLETE = 'complete';
 	const EVENT_LIKE     = 'like';
 	const EVENT_UNLIKE   = 'unlike';
+	const EVENT_LISTEN   = 'listen';
 
 	/**
 	 * Hooks counter seeding.
@@ -425,6 +426,10 @@ class PLP_Stats {
 
 		if ( $seconds ) {
 			self::bump( $post_id, '_pl_seconds', $seconds );
+
+			// The counter above has no date, so a period report could only ever show
+			// the all-time average. One dated row per report fixes that from now on.
+			self::log_event( $post_id, self::EVENT_LISTEN, $seconds );
 		}
 
 		if ( $clean ) {
@@ -758,6 +763,841 @@ class PLP_Stats {
 	}
 
 	/* ---------------------------------------------------------------------
+	 * Period reports
+	 *
+	 * Everything below answers "in this period" questions, so it reads the dated
+	 * event log. A period is a run of whole local days ending today: "7 days" is
+	 * today and the six days before it. Zero days means all time.
+	 * ------------------------------------------------------------------ */
+
+	/**
+	 * Periods offered by the selectors, in days. Zero means all time.
+	 */
+	const PERIODS = array( 7, 30, 90, 365, 0 );
+
+	/**
+	 * Turns a request value into one of the offered periods.
+	 *
+	 * @param mixed $value    Raw value: a number of days, or `all`.
+	 * @param int   $fallback Period to use when the value is not offered.
+	 * @return int
+	 */
+	public static function sanitize_period( $value, $fallback = 30 ) {
+		$value = strtolower( trim( (string) $value ) );
+
+		if ( 'all' === $value || '0' === $value ) {
+			return 0;
+		}
+
+		$days = absint( $value );
+
+		// Zero is only all time when asked for by name; junk also reads as zero.
+		return ( $days && in_array( $days, self::PERIODS, true ) ) ? $days : (int) $fallback;
+	}
+
+	/**
+	 * Short human name of a period.
+	 *
+	 * @param int $days Period.
+	 * @return string
+	 */
+	public static function period_label( $days ) {
+		switch ( (int) $days ) {
+			case 0:
+				return __( 'Minden idők', 'pl-player' );
+			case 365:
+				return __( '1 év', 'pl-player' );
+			default:
+				/* translators: %d: number of days. */
+				return sprintf( __( '%d nap', 'pl-player' ), (int) $days );
+		}
+	}
+
+	/**
+	 * UTC bounds of a period, as [start, end) datetime strings.
+	 *
+	 * @param int $days Period. Zero means all time.
+	 * @param int $back 0 for the period ending today, 1 for the one before it.
+	 * @return string[]
+	 */
+	private static function window( $days, $back = 0 ) {
+		$days = absint( $days );
+
+		if ( ! $days ) {
+			return array( '1970-01-01 00:00:00', '9999-12-31 23:59:59' );
+		}
+
+		$start = self::since( ( $days * ( $back + 1 ) ) - 1 );
+		$end   = $back ? self::since( ( $days * $back ) - 1 ) : '9999-12-31 23:59:59';
+
+		return array( $start, $end );
+	}
+
+	/**
+	 * Since when seconds listened are logged with a date.
+	 *
+	 * Before 1.20 only the undated counter existed, so a period average has to divide
+	 * by the plays of the measured stretch only, never by all plays in the period.
+	 *
+	 * @return string UTC datetime, or empty when nothing has been measured yet.
+	 */
+	public static function listening_since() {
+		global $wpdb;
+
+		$table = plp_events_table();
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		return (string) $wpdb->get_var(
+			$wpdb->prepare( "SELECT MIN( created_at ) FROM {$table} WHERE event_type = %s", self::EVENT_LISTEN )
+		);
+	}
+
+	/**
+	 * The headline numbers of one window.
+	 *
+	 * @param string[] $window [start, end) from window().
+	 * @param string   $since  listening_since().
+	 * @return array
+	 */
+	private static function window_figures( array $window, $since ) {
+		global $wpdb;
+
+		$events = plp_events_table();
+		$likes  = plp_likes_table();
+		$since  = '' === $since ? '9999-12-31 23:59:59' : $since;
+
+		// One pass over the window. A guest is told apart by the hashed cookie, a
+		// signed-in listener by the account, so the same person on two devices is
+		// one listener when signed in and two when not.
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery
+		$row = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT
+					SUM( event_type = %s ) AS plays,
+					COUNT( DISTINCT CASE WHEN event_type = %s THEN IF( user_id > 0, CONCAT( 'u', user_id ), CONCAT( 'v', visitor_hash ) ) END ) AS listeners,
+					COUNT( DISTINCT CASE WHEN event_type = %s THEN track_id END ) AS tracks,
+					SUM( event_type = %s ) AS completes,
+					SUM( CASE WHEN event_type = %s THEN value ELSE 0 END ) AS listened,
+					SUM( event_type = %s AND created_at >= %s ) AS measured
+				FROM {$events}
+				WHERE created_at >= %s AND created_at < %s",
+				self::EVENT_PLAY,
+				self::EVENT_PLAY,
+				self::EVENT_PLAY,
+				self::EVENT_COMPLETE,
+				self::EVENT_LISTEN,
+				self::EVENT_PLAY,
+				$since,
+				$window[0],
+				$window[1]
+			),
+			ARRAY_A
+		);
+
+		// Likes that still stand, by when they were given. The event log would also
+		// count a like that was later taken back, or the same like given five times.
+		$like_count = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM {$likes} WHERE created_at >= %s AND created_at < %s",
+				$window[0],
+				$window[1]
+			)
+		);
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery
+
+		$measured = (int) $row['measured'];
+		$listened = (int) $row['listened'];
+
+		return array(
+			'plays'     => (int) $row['plays'],
+			'listeners' => (int) $row['listeners'],
+			'tracks'    => (int) $row['tracks'],
+			'likes'     => $like_count,
+			'completes' => (int) $row['completes'],
+			'listened'  => $listened,
+			'measured'  => $measured,
+			'average'   => $measured ? (int) round( $listened / $measured ) : null,
+			'complete'  => $measured ? round( ( (int) $row['completes'] / $measured ) * 100, 1 ) : null,
+		);
+	}
+
+	/**
+	 * Headline numbers of a period, with the period before it for comparison.
+	 *
+	 * @param int $days Period. Zero means all time.
+	 * @return array{current:array,previous:array|null,changes:array,since:string}
+	 */
+	public static function summary( $days ) {
+		$days    = absint( $days );
+		$since   = self::listening_since();
+		$current = self::window_figures( self::window( $days ), $since );
+
+		if ( ! $days ) {
+			// All time: the undated counters go back further than the dated log, so
+			// the average listening time comes from them.
+			$totals = self::totals();
+
+			$current['plays']    = (int) $totals['plays'];
+			$current['likes']    = (int) $totals['likes'];
+			$current['listened'] = (int) $totals['seconds'];
+			$current['average']  = $totals['plays'] ? (int) round( $totals['seconds'] / $totals['plays'] ) : null;
+		}
+
+		$previous = $days ? self::window_figures( self::window( $days, 1 ), $since ) : null;
+		$changes  = array();
+
+		foreach ( array( 'plays', 'listeners', 'tracks', 'likes', 'completes', 'listened', 'average' ) as $key ) {
+			$changes[ $key ] = $previous ? self::change( $current[ $key ], $previous[ $key ] ) : null;
+		}
+
+		// A stretch that was not measured yet is no comparison at all — not even a
+		// "new" badge, since the zero there only means "not counted".
+		if ( $previous && ! $previous['measured'] ) {
+			foreach ( array( 'average', 'completes', 'listened', 'complete' ) as $key ) {
+				$changes[ $key ]  = null;
+				$previous[ $key ] = null;
+			}
+		}
+
+		// Past the log's retention window the visitor fields are blanked (PLP_Cron), so
+		// listeners of a year-long previous period would all collapse into one.
+		if ( $previous && ( 2 * $days ) > PLP_Cron::KEEP_DAYS ) {
+			$changes['listeners']  = null;
+			$previous['listeners'] = null;
+		}
+
+		return array(
+			'current'  => $current,
+			'previous' => $previous,
+			'changes'  => $changes,
+			'since'    => $since,
+		);
+	}
+
+	/**
+	 * Percentage change between two values.
+	 *
+	 * @param int|null $current  This period.
+	 * @param int|null $previous The one before.
+	 * @return int|null Null when there is nothing to compare against.
+	 */
+	private static function change( $current, $previous ) {
+		if ( null === $current || null === $previous || ! $previous ) {
+			return null;
+		}
+
+		return (int) round( ( ( $current - $previous ) / $previous ) * 100 );
+	}
+
+	/**
+	 * Plays over a period, as chart points, oldest first.
+	 *
+	 * Daily up to 90 days, weekly for a year, monthly for all time — a year of daily
+	 * bars is unreadable on a phone.
+	 *
+	 * @param int $days Period. Zero means all time.
+	 * @return array{unit:string,points:array}
+	 */
+	public static function series( $days ) {
+		global $wpdb;
+
+		$days   = absint( $days );
+		$table  = plp_events_table();
+		$offset = self::offset();
+
+		if ( ! $days ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$rows = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT DATE_FORMAT( created_at + INTERVAL %d SECOND, '%%Y-%%m' ) AS month, COUNT(*) AS plays
+					FROM {$table}
+					WHERE event_type = %s
+					GROUP BY month
+					ORDER BY month ASC",
+					$offset,
+					self::EVENT_PLAY
+				),
+				ARRAY_A
+			);
+
+			$found = array();
+			foreach ( (array) $rows as $row ) {
+				$found[ $row['month'] ] = (int) $row['plays'];
+			}
+
+			$points = array();
+
+			if ( $found ) {
+				$cursor = strtotime( array_key_first( $found ) . '-01 00:00:00 UTC' );
+				$last   = gmdate( 'Y-m', time() + $offset );
+
+				while ( true ) {
+					$month    = gmdate( 'Y-m', $cursor );
+					$points[] = array(
+						'from'  => $month,
+						'label' => $month,
+						'plays' => isset( $found[ $month ] ) ? $found[ $month ] : 0,
+					);
+
+					if ( $month >= $last || count( $points ) > 240 ) {
+						break;
+					}
+
+					$cursor = strtotime( '+1 month', $cursor );
+				}
+			}
+
+			return array(
+				'unit'   => 'month',
+				'points' => $points,
+			);
+		}
+
+		$span = $days;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT DATE( created_at + INTERVAL %d SECOND ) AS day, COUNT(*) AS plays
+				FROM {$table}
+				WHERE event_type = %s AND created_at >= %s
+				GROUP BY day",
+				$offset,
+				self::EVENT_PLAY,
+				self::since( $span - 1 )
+			),
+			ARRAY_A
+		);
+
+		$found = array();
+		foreach ( (array) $rows as $row ) {
+			$found[ $row['day'] ] = (int) $row['plays'];
+		}
+
+		$local_now = time() + $offset;
+		$daily     = array();
+
+		for ( $i = $span - 1; $i >= 0; $i-- ) {
+			$date    = gmdate( 'Y-m-d', $local_now - ( $i * DAY_IN_SECONDS ) );
+			$daily[] = array(
+				'from'  => $date,
+				'label' => $date,
+				'plays' => isset( $found[ $date ] ) ? $found[ $date ] : 0,
+			);
+		}
+
+		if ( 365 !== $days ) {
+			return array(
+				'unit'   => 'day',
+				'points' => $daily,
+			);
+		}
+
+		// Whole weeks counted back from today; the oldest one is whatever is left over,
+		// so the chart adds up to the same total as the headline number.
+		$weeks = array();
+
+		foreach ( array_reverse( array_chunk( array_reverse( $daily ), 7 ) ) as $chunk ) {
+			$chunk   = array_reverse( $chunk );
+			$last    = end( $chunk );
+			$weeks[] = array(
+				'from'  => $chunk[0]['from'],
+				'label' => $chunk[0]['from'] === $last['from'] ? $last['from'] : $chunk[0]['from'] . ' – ' . $last['from'],
+				'plays' => array_sum( wp_list_pluck( $chunk, 'plays' ) ),
+			);
+		}
+
+		return array(
+			'unit'   => 'week',
+			'points' => $weeks,
+		);
+	}
+
+	/**
+	 * The SQL that limits a ranking to tracks that can still be shown.
+	 *
+	 * @param string $column Column holding the post ID.
+	 * @return string Prepared JOIN clause.
+	 */
+	private static function visible_join( $column ) {
+		global $wpdb;
+
+		$types        = PLP_Source::post_types();
+		$placeholders = implode( ',', array_fill( 0, count( $types ), '%s' ) );
+
+		// phpcs:ignore WordPress.DB.PreparedSQL
+		return $wpdb->prepare(
+			"INNER JOIN {$wpdb->posts} vp ON vp.ID = {$column} AND vp.post_status = 'publish' AND vp.post_type IN ({$placeholders})",
+			$types
+		);
+	}
+
+	/**
+	 * One page of a ranking.
+	 *
+	 * All time reads the aggregate counters, which also hold anything counted before
+	 * the log existed. A bounded period reads the log, and for likes the likes that
+	 * still stand.
+	 *
+	 * @param string $metric `plays` or `likes`.
+	 * @param int    $days   Period. Zero means all time.
+	 * @param int    $limit  Rows per page.
+	 * @param int    $offset Rows to skip.
+	 * @return array List of ['id' => int, 'value' => int].
+	 */
+	public static function ranking( $metric, $days, $limit = 10, $offset = 0 ) {
+		global $wpdb;
+
+		$metric = 'likes' === $metric ? 'likes' : 'plays';
+		$limit  = max( 1, min( 100, absint( $limit ) ) );
+		$offset = absint( $offset );
+		$days   = absint( $days );
+
+		if ( ! $days ) {
+			$join = self::visible_join( 'm.post_id' );
+
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
+			$rows = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT m.post_id AS id, CAST( m.meta_value AS UNSIGNED ) AS value
+					FROM {$wpdb->postmeta} m
+					{$join}
+					WHERE m.meta_key = %s AND CAST( m.meta_value AS UNSIGNED ) > 0
+					ORDER BY value DESC, m.post_id DESC
+					LIMIT %d OFFSET %d",
+					'plays' === $metric ? '_pl_plays' : '_pl_likes',
+					$limit,
+					$offset
+				),
+				ARRAY_A
+			);
+		} else {
+			$window = self::window( $days );
+			$join   = self::visible_join( 'e.track_id' );
+
+			if ( 'plays' === $metric ) {
+				$table = plp_events_table();
+
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
+				$rows = $wpdb->get_results(
+					$wpdb->prepare(
+						"SELECT e.track_id AS id, COUNT(*) AS value
+						FROM {$table} e
+						{$join}
+						WHERE e.event_type = %s AND e.created_at >= %s
+						GROUP BY e.track_id
+						ORDER BY value DESC, e.track_id DESC
+						LIMIT %d OFFSET %d",
+						self::EVENT_PLAY,
+						$window[0],
+						$limit,
+						$offset
+					),
+					ARRAY_A
+				);
+			} else {
+				$table = plp_likes_table();
+
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
+				$rows = $wpdb->get_results(
+					$wpdb->prepare(
+						"SELECT e.track_id AS id, COUNT(*) AS value
+						FROM {$table} e
+						{$join}
+						WHERE e.created_at >= %s
+						GROUP BY e.track_id
+						ORDER BY value DESC, e.track_id DESC
+						LIMIT %d OFFSET %d",
+						$window[0],
+						$limit,
+						$offset
+					),
+					ARRAY_A
+				);
+			}
+		}
+
+		$out = array();
+		foreach ( (array) $rows as $row ) {
+			$out[] = array(
+				'id'    => (int) $row['id'],
+				'value' => (int) $row['value'],
+			);
+		}
+
+		return $out;
+	}
+
+	/**
+	 * How many tracks a ranking has in total, for paging.
+	 *
+	 * @param string $metric `plays` or `likes`.
+	 * @param int    $days   Period. Zero means all time.
+	 * @return int
+	 */
+	public static function ranking_size( $metric, $days ) {
+		global $wpdb;
+
+		$metric = 'likes' === $metric ? 'likes' : 'plays';
+		$days   = absint( $days );
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
+		if ( ! $days ) {
+			$join = self::visible_join( 'm.post_id' );
+
+			return (int) $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT COUNT(*) FROM {$wpdb->postmeta} m {$join}
+					WHERE m.meta_key = %s AND CAST( m.meta_value AS UNSIGNED ) > 0",
+					'plays' === $metric ? '_pl_plays' : '_pl_likes'
+				)
+			);
+		}
+
+		$window = self::window( $days );
+		$join   = self::visible_join( 'e.track_id' );
+
+		if ( 'plays' === $metric ) {
+			$table = plp_events_table();
+
+			return (int) $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT COUNT( DISTINCT e.track_id ) FROM {$table} e {$join}
+					WHERE e.event_type = %s AND e.created_at >= %s",
+					self::EVENT_PLAY,
+					$window[0]
+				)
+			);
+		}
+
+		$table = plp_likes_table();
+
+		return (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT( DISTINCT e.track_id ) FROM {$table} e {$join} WHERE e.created_at >= %s",
+				$window[0]
+			)
+		);
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
+	}
+
+	/**
+	 * Category names the genre breakdown leaves out, lower-cased.
+	 *
+	 * @return string[]
+	 */
+	public static function genre_exclusions() {
+		$settings = plp_get_settings();
+		$names    = array();
+
+		foreach ( explode( ',', (string) $settings['stats_genre_exclude'] ) as $name ) {
+			$name = trim( $name );
+
+			if ( '' !== $name ) {
+				$names[] = plp_lower( $name );
+			}
+		}
+
+		/**
+		 * Filters the category names left out of the genre breakdown.
+		 *
+		 * @param string[] $names Lower-cased names.
+		 */
+		return (array) apply_filters( 'plp_stats_genre_exclude', $names );
+	}
+
+	/**
+	 * Plays per genre in a period.
+	 *
+	 * Genres are the hierarchical taxonomies of the playable types — tags are too
+	 * scattered to be a breakdown. Categories with the same name in different
+	 * taxonomies (a Techno for tracks and one for podcast episodes) are one row, and
+	 * a play is counted once per genre even then.
+	 *
+	 * @param int $days  Period. Zero means all time, read from the counters.
+	 * @param int $limit Maximum rows.
+	 * @return array List of ['name', 'plays', 'tracks'].
+	 */
+	public static function category_period( $days, $limit = 10 ) {
+		global $wpdb;
+
+		$days       = absint( $days );
+		$limit      = max( 1, min( 100, absint( $limit ) ) );
+		$taxonomies = array_values( array_filter( PLP_Source::all_taxonomies(), 'is_taxonomy_hierarchical' ) );
+
+		if ( ! $taxonomies ) {
+			return array();
+		}
+
+		$placeholders = implode( ',', array_fill( 0, count( $taxonomies ), '%s' ) );
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
+		if ( ! $days ) {
+			$rows = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT x.name AS name, SUM( x.plays ) AS plays, COUNT(*) AS tracks
+					FROM (
+						SELECT DISTINCT t.name AS name, tr.object_id AS id, CAST( pm.meta_value AS UNSIGNED ) AS plays
+						FROM {$wpdb->term_relationships} tr
+						INNER JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = tr.term_taxonomy_id
+						INNER JOIN {$wpdb->terms} t ON t.term_id = tt.term_id
+						INNER JOIN {$wpdb->postmeta} pm ON pm.post_id = tr.object_id AND pm.meta_key = %s
+						INNER JOIN {$wpdb->posts} p ON p.ID = tr.object_id AND p.post_status = 'publish'
+						WHERE tt.taxonomy IN ({$placeholders})
+					) x
+					GROUP BY x.name
+					HAVING plays > 0
+					ORDER BY plays DESC, tracks DESC
+					LIMIT 200",
+					array_merge( array( '_pl_plays' ), $taxonomies )
+				),
+				ARRAY_A
+			);
+		} else {
+			$table  = plp_events_table();
+			$window = self::window( $days );
+
+			$rows = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT t.name AS name, COUNT( DISTINCT e.id ) AS plays, COUNT( DISTINCT e.track_id ) AS tracks
+					FROM {$table} e
+					INNER JOIN {$wpdb->term_relationships} tr ON tr.object_id = e.track_id
+					INNER JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = tr.term_taxonomy_id
+					INNER JOIN {$wpdb->terms} t ON t.term_id = tt.term_id
+					INNER JOIN {$wpdb->posts} p ON p.ID = e.track_id AND p.post_status = 'publish'
+					WHERE e.event_type = %s AND e.created_at >= %s
+					  AND tt.taxonomy IN ({$placeholders})
+					GROUP BY t.name
+					ORDER BY plays DESC, tracks DESC
+					LIMIT 200",
+					array_merge( array( self::EVENT_PLAY, $window[0] ), $taxonomies )
+				),
+				ARRAY_A
+			);
+		}
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
+
+		$skip = self::genre_exclusions();
+		$out  = array();
+
+		foreach ( (array) $rows as $row ) {
+			// Term names are stored with HTML entities ("Podcast &amp; Music").
+			$name = wp_specialchars_decode( (string) $row['name'], ENT_QUOTES );
+
+			if ( in_array( plp_lower( $name ), $skip, true ) ) {
+				continue;
+			}
+
+			$out[] = array(
+				'name'   => $name,
+				'plays'  => (int) $row['plays'],
+				'tracks' => (int) $row['tracks'],
+			);
+
+			if ( count( $out ) >= $limit ) {
+				break;
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * The newest playable tracks and how they are doing.
+	 *
+	 * Counted from publication, not for the selected period: a mix that came out
+	 * yesterday has no "last 90 days" to speak of.
+	 *
+	 * @param int $limit How many.
+	 * @return array List of ['id', 'date', 'days', 'plays', 'likes', 'seconds', 'duration', 'average'].
+	 */
+	public static function recent( $limit = 6 ) {
+		$limit = max( 1, min( 24, absint( $limit ) ) );
+
+		$query = new WP_Query(
+			array(
+				'post_type'              => PLP_Source::post_types(),
+				'post_status'            => 'publish',
+				'orderby'                => 'date',
+				'order'                  => 'DESC',
+				'posts_per_page'         => $limit * 2,
+				'fields'                 => 'ids',
+				'no_found_rows'          => true,
+				'ignore_sticky_posts'    => true,
+				'update_post_term_cache' => false,
+			)
+		);
+
+		$out = array();
+
+		foreach ( $query->posts as $post_id ) {
+			if ( count( $out ) >= $limit ) {
+				break;
+			}
+
+			if ( '' === PLP_Source::audio_url( $post_id ) ) {
+				continue;
+			}
+
+			$plays   = self::plays( $post_id );
+			$seconds = self::seconds( $post_id );
+			$posted  = (int) get_post_timestamp( $post_id );
+
+			$out[] = array(
+				'id'       => (int) $post_id,
+				'date'     => $posted,
+				'days'     => $posted ? max( 1, (int) ceil( ( time() - $posted ) / DAY_IN_SECONDS ) ) : 1,
+				'plays'    => $plays,
+				'likes'    => self::likes( $post_id ),
+				'seconds'  => $seconds,
+				'duration' => absint( get_post_meta( $post_id, '_pl_duration', true ) ),
+				'average'  => $plays ? (int) round( $seconds / $plays ) : null,
+			);
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Plays by local weekday and hour.
+	 *
+	 * Converted in PHP with the site's time zone rather than a fixed offset in SQL,
+	 * so summer and winter time both land on the right hour.
+	 *
+	 * @param int $days Period. Zero means all time.
+	 * @return array{grid:int[][],hours:int[],weekdays:int[],max:int,total:int}
+	 */
+	public static function rhythm( $days ) {
+		global $wpdb;
+
+		$table  = plp_events_table();
+		$window = self::window( absint( $days ) );
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$stamps = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT created_at FROM {$table} WHERE event_type = %s AND created_at >= %s",
+				self::EVENT_PLAY,
+				$window[0]
+			)
+		);
+
+		$grid     = array_fill( 1, 7, array_fill( 0, 24, 0 ) );
+		$hours    = array_fill( 0, 24, 0 );
+		$weekdays = array_fill( 1, 7, 0 );
+		$zone     = wp_timezone();
+		$utc      = new DateTimeZone( 'UTC' );
+
+		foreach ( (array) $stamps as $stamp ) {
+			try {
+				$time = new DateTime( $stamp, $utc );
+			} catch ( Exception $e ) {
+				continue;
+			}
+
+			$time->setTimezone( $zone );
+
+			$day  = (int) $time->format( 'N' );
+			$hour = (int) $time->format( 'G' );
+
+			++$grid[ $day ][ $hour ];
+			++$hours[ $hour ];
+			++$weekdays[ $day ];
+		}
+
+		$max = 0;
+		foreach ( $grid as $row ) {
+			$max = max( $max, max( $row ) );
+		}
+
+		return array(
+			'grid'     => $grid,
+			'hours'    => $hours,
+			'weekdays' => $weekdays,
+			'max'      => $max,
+			'total'    => count( (array) $stamps ),
+		);
+	}
+
+	/**
+	 * How deep listeners get into the most played tracks of a period.
+	 *
+	 * The average and the curve come from the undated counters, so they describe
+	 * every listen ever counted, not only this period; the period decides which
+	 * tracks are shown.
+	 *
+	 * @param int $days  Period. Zero means all time.
+	 * @param int $limit How many tracks.
+	 * @return array List of rows; see the keys below.
+	 */
+	public static function depth( $days, $limit = 15 ) {
+		global $wpdb;
+
+		$rows   = self::ranking( 'plays', $days, $limit );
+		$table  = plp_events_table();
+		$window = self::window( absint( $days ) );
+		$out    = array();
+
+		foreach ( $rows as $row ) {
+			$post_id  = $row['id'];
+			$plays    = self::plays( $post_id );
+			$seconds  = self::seconds( $post_id );
+			$duration = absint( get_post_meta( $post_id, '_pl_duration', true ) );
+			$curve    = self::curve( $post_id );
+			$average  = $plays ? (int) round( $seconds / $plays ) : 0;
+
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$completes = (int) $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT COUNT(*) FROM {$table} WHERE track_id = %d AND event_type = %s AND created_at >= %s",
+					$post_id,
+					self::EVENT_COMPLETE,
+					$window[0]
+				)
+			);
+
+			$out[] = array(
+				'id'        => $post_id,
+				'period'    => $row['value'],
+				'plays'     => $plays,
+				'duration'  => $duration,
+				'average'   => $average,
+				'share'     => $duration ? min( 100, (int) round( ( $average / $duration ) * 100 ) ) : null,
+				'curve'     => $curve,
+				'half'      => self::half_point( $curve ),
+				'completes' => $completes,
+			);
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Where half of the listeners have gone, as a slice index.
+	 *
+	 * Measured against the busier of the first two slices: a listener who starts a
+	 * few seconds in still counts as having started.
+	 *
+	 * @param int[] $curve Retention curve.
+	 * @return int|null Slice index, or null when half of them stay to the end.
+	 */
+	public static function half_point( array $curve ) {
+		$base = max( isset( $curve[0] ) ? $curve[0] : 0, isset( $curve[1] ) ? $curve[1] : 0 );
+
+		if ( ! $base ) {
+			return null;
+		}
+
+		foreach ( $curve as $index => $value ) {
+			if ( $index > 0 && $value < $base / 2 ) {
+				return (int) $index;
+			}
+		}
+
+		return null;
+	}
+
+	/* ---------------------------------------------------------------------
 	 * Internals
 	 * ------------------------------------------------------------------ */
 
@@ -800,21 +1640,29 @@ class PLP_Stats {
 	 *
 	 * @param int    $post_id    Post ID.
 	 * @param string $event_type Event type.
+	 * @param int    $value      Optional amount, e.g. seconds listened.
 	 */
-	private static function log_event( $post_id, $event_type ) {
+	private static function log_event( $post_id, $event_type, $value = 0 ) {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		$wpdb->insert(
-			plp_events_table(),
-			array(
-				'track_id'     => absint( $post_id ),
-				'event_type'   => $event_type,
-				'user_id'      => get_current_user_id(),
-				'visitor_hash' => PLP_Visitor::visitor_hash(),
-				'created_at'   => current_time( 'mysql', true ),
-			),
-			array( '%d', '%s', '%d', '%s', '%s' )
+		$data = array(
+			'track_id'     => absint( $post_id ),
+			'event_type'   => $event_type,
+			'user_id'      => get_current_user_id(),
+			'visitor_hash' => PLP_Visitor::visitor_hash(),
+			'created_at'   => current_time( 'mysql', true ),
 		);
+
+		$format = array( '%d', '%s', '%d', '%s', '%s' );
+
+		// Only named when there is something to store: a play or a like must never
+		// fail just because a schema upgrade has not reached this database yet.
+		if ( $value ) {
+			$data['value'] = absint( $value );
+			$format[]      = '%d';
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$wpdb->insert( plp_events_table(), $data, $format );
 	}
 }

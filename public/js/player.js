@@ -1678,18 +1678,29 @@
 		}
 	}
 
-	function flushProgress() {
+	/**
+	 * Sends what was heard since the last report.
+	 *
+	 * @param {boolean} ended The audio reached its end by itself. Sent even with
+	 *                        nothing else to report: the browser fires `pause` right
+	 *                        before `ended`, and that already emptied the tally.
+	 */
+	function flushProgress( ended ) {
 		var id = progress.id;
 		var seconds = Math.round( progress.seconds );
 		var buckets = Object.keys( progress.buckets );
 
-		if ( ! id || ( seconds < 3 && ! buckets.length ) ) {
+		if ( ! id || ( ! ended && seconds < 3 && ! buckets.length ) ) {
 			return;
 		}
 
 		var body = new URLSearchParams();
 		body.set( 'seconds', seconds );
 		body.set( 'buckets', buckets.join( ',' ) );
+
+		if ( ended ) {
+			body.set( 'ended', '1' );
+		}
 
 		var url = endpoint( '/tracks/' + id + '/progress', null );
 
@@ -3875,7 +3886,7 @@
 		audio.addEventListener( 'loadedmetadata', paintProgress );
 
 		audio.addEventListener( 'ended', function () {
-			flushProgress();
+			flushProgress( true );
 			fadeEq();
 
 			if ( repeat ) {

@@ -2,7 +2,7 @@
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.19.0
+Stable tag: 1.20.0
 License: GPL-2.0-or-later
 
 Kategóriákba rendezett zenelejátszó WordPress oldalra, nyilvános lejátszás- és
@@ -80,6 +80,27 @@ A token szándékosan nem az admin felületen állítható be — az adatbázisb
 tárolt token egy adatbázis-szivárgással együtt kerülne illetéktelen kézbe.
 
 == Fejlesztési állapot ==
+
+Elkészült (1.20.0 — részletes statisztika):
+
+* A `[playlist_stats]` blokk időszakválasztót kapott (7 nap, 30 nap, 90 nap, 1 év,
+  minden idők); a grafikon, a toplisták és a műfajok is az időszakhoz igazodnak.
+  Az időszak és a lap valódi URL, egy kis szkript helyben cseréli a blokkot.
+* Összesítő számok a blokk tetején: lejátszás, kedvelés, lejátszott számok, és a
+  változás az előző, ugyanilyen hosszú időszakhoz képest.
+* A toplisták lapozhatók (alapból 10 soronként, 50-ig: `limit`, `max`).
+* Műfaj-bontás (az azonos nevű kategóriák egy sorban; gyűjtőkategóriák a
+  Beállításokban kihagyhatók) és a legfrissebb mixek a megjelenésük óta.
+* Az admin statisztika oldal: egyedi hallgatók, átlagos hallgatási idő
+  lejátszásonként, végighallgatás, napszak és a hét napjai szerinti hőtérkép,
+  a 15 legtöbbet hallgatott szám hallgatási görbéje és hogy hol száll ki a
+  hallgatók fele, a legfrissebb mixek napi átlaga.
+* Új mérés: a hallgatott másodpercek dátummal is naplózódnak (`listen` esemény),
+  és a lejátszó jelzi, ha egy szám a végéig ment (`complete`). Ezek az 1.20-tól
+  gyűlnek; korábbra csak az összesített számláló van.
+* Javítva: a blokk saját oldalsó belső margót kapott, mert a Divi modul negatív
+  margója miatt a helyezésszámok és a lájkszámok a két szélen félig levágódtak.
+* A blokkot tartalmazó lap a LiteSpeed gyorsítótárban legfeljebb egy óráig áll.
 
 Elkészült (1.19.0 — megosztás borítóval és rövid linkkel):
 

@@ -141,3 +141,148 @@
 	background: #2271b1;
 	border-radius: 4px;
 }
+
+.plp-report .num {
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+	white-space: nowrap;
+}
+
+.plp-report__notes {
+	max-width: 1000px;
+}
+
+.plp-report__lead {
+	max-width: 1000px;
+	margin: 4px 0 10px;
+	font-size: 14px;
+}
+
+.plp-report__muted,
+.plp-report__share {
+	color: #646970;
+	font-size: 11px;
+}
+
+/* --- Change against the previous period --- */
+
+.plp-card .plp-stats__change {
+	color: #646970;
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+
+.plp-card .plp-stats__change.is-up {
+	color: #008a20;
+}
+
+.plp-card .plp-stats__change.is-down {
+	color: #d63638;
+}
+
+/* --- Weekday × hour heat map --- */
+
+.plp-heat-wrap {
+	max-width: 1000px;
+	overflow-x: auto;
+	padding: 10px 12px;
+	background: #fff;
+	border: 1px solid #dcdcde;
+	border-radius: 6px;
+}
+
+.plp-heat {
+	width: 100%;
+	border-collapse: separate;
+	border-spacing: 2px;
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+}
+
+.plp-heat th {
+	padding: 2px 4px;
+	color: #646970;
+	font-weight: 400;
+	text-align: left;
+	white-space: nowrap;
+}
+
+.plp-heat thead th {
+	text-align: center;
+}
+
+.plp-heat tbody td {
+	min-width: 22px;
+	height: 24px;
+	padding: 0;
+	background-color: #f0f0f1;
+	background-image: linear-gradient( rgba( 34, 113, 177, var( --plp-heat, 0 ) ), rgba( 34, 113, 177, var( --plp-heat, 0 ) ) );
+	border-radius: 3px;
+	color: transparent;
+	text-align: center;
+}
+
+.plp-heat tbody td:hover {
+	outline: 2px solid #135e96;
+	color: #1d2327;
+}
+
+.plp-heat tfoot td {
+	height: 36px;
+	padding: 0 2px;
+	vertical-align: bottom;
+}
+
+.plp-heat__col {
+	display: block;
+	min-height: 1px;
+	background: #2271b1;
+	border-radius: 2px 2px 0 0;
+}
+
+.plp-heat .plp-heat__sum {
+	min-width: 110px;
+	padding-left: 8px;
+	background: none;
+	color: #1d2327;
+	text-align: left;
+	white-space: nowrap;
+}
+
+.plp-heat tbody .plp-heat__sum .plp-report__bar {
+	display: inline-block;
+	max-width: 60px;
+	margin-right: 6px;
+	vertical-align: middle;
+}
+
+/* --- Retention curve --- */
+
+.plp-curve {
+	display: block;
+}
+
+.plp-curve__bar {
+	fill: #2271b1;
+}
+
+.plp-curve__bar.is-faded {
+	fill: #a7c7e7;
+}
+
+.plp-depth-table td {
+	vertical-align: middle;
+}
+
+.plp-depth-table__name {
+	min-width: 180px;
+}
+
+.plp-card__value--text {
+	font-size: 19px;
+}
+
+.plp-card__sub {
+	color: #646970;
+	font-size: 12px;
+}

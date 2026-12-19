@@ -93,6 +93,9 @@ function plp_get_settings() {
 		// Attachment drawn behind the share picture of a coverless track. 0: the SEO
 		// plugin's default share image if there is one, else a drawn neon background.
 		'share_background'         => 0,
+		// Category names left out of the genre breakdown, comma separated: catch-alls
+		// such as "Összes Mix" say nothing about taste. Matched without case.
+		'stats_genre_exclude'      => '',
 	);
 
 	$saved = get_option( 'plp_settings', array() );
@@ -165,4 +168,14 @@ function plp_format_listening_time( $seconds ) {
 		number_format_i18n( $hours ),
 		number_format_i18n( $minutes )
 	);
+}
+
+/**
+ * Lower-cases text, accented letters included where the server can.
+ *
+ * @param string $text Text.
+ * @return string
+ */
+function plp_lower( $text ) {
+	return function_exists( 'mb_strtolower' ) ? mb_strtolower( (string) $text, 'UTF-8' ) : strtolower( (string) $text );
 }

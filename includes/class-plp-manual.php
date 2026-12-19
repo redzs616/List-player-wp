@@ -144,7 +144,7 @@ class PLP_Manual {
 			'stats'  => array(
 				'title'     => __( 'Demó — toplista', 'pl-player' ),
 				'shortcode' => '[playlist_stats limit="10" show="both" trend="yes" days="30"]',
-				'note'      => __( 'Legtöbbet hallgatott és legkedveltebb számok, forgalmi grafikonnal.', 'pl-player' ),
+				'note'      => __( 'Időszakválasztó, összesítő számok, grafikon, lapozható toplisták, műfajok és a legfrissebb mixek.', 'pl-player' ),
 			),
 		);
 	}
@@ -415,7 +415,7 @@ class PLP_Manual {
 		$rows = array(
 			array( '[playlist_player]', __( 'A lejátszó: listázza és lejátssza a zenét. Ez a fő eszköz.', 'pl-player' ) ),
 			array( '[playlist_index]', __( 'A lejátszási listák oldala: felsorolja őket, és rákattintva megnyitja.', 'pl-player' ) ),
-			array( '[playlist_stats]', __( 'Nyilvános toplisták és forgalmi grafikon, önálló statisztika oldalhoz.', 'pl-player' ) ),
+			array( '[playlist_stats]', __( 'Nyilvános statisztika: időszakválasztó, összesítő számok, grafikon, toplisták, műfajok, legfrissebb mixek.', 'pl-player' ) ),
 		);
 
 		foreach ( $rows as $row ) {
@@ -555,17 +555,22 @@ class PLP_Manual {
 
 		self::params(
 			array(
-				array( 'limit', '10', __( 'Hány szám szerepeljen egy listában.', 'pl-player' ) ),
+				array( 'limit', '10', __( 'Hány szám legyen a toplisták egy lapján.', 'pl-player' ) ),
+				array( 'max', '50', __( 'Meddig lapozható a toplista (legfeljebb 100).', 'pl-player' ) ),
 				array( 'show', 'both', __( 'plays — csak a hallgatottsági lista. likes — csak a kedveltek. both — mindkettő.', 'pl-player' ) ),
-				array( 'trend', 'yes', __( 'Forgalmi grafikon a lista fölött.', 'pl-player' ) ),
-				array( 'days', '30', __( 'A grafikon időszaka, 7 és 90 nap között.', 'pl-player' ) ),
+				array( 'trend', 'yes', __( 'Forgalmi grafikon: 7–90 napnál naponta, egy évnél hetente, minden időkre havonta.', 'pl-player' ) ),
+				array( 'days', '30', __( 'Az alapértelmezett időszak: 7, 30, 90, 365 vagy all (minden idők).', 'pl-player' ) ),
+				array( 'periods', 'yes', __( 'Időszakválasztó a blokk tetején. A toplisták, a műfajok és a grafikon is az időszakhoz igazodnak.', 'pl-player' ) ),
+				array( 'summary', 'yes', __( 'Összesítő számok: lejátszás, kedvelés, lejátszott számok, változással az előző időszakhoz képest.', 'pl-player' ) ),
+				array( 'genres', '10', __( 'Hány műfaj legyen a bontásban; 0 = nincs. Gyűjtőkategóriák a Beállításokban hagyhatók ki.', 'pl-player' ) ),
+				array( 'recent', '6', __( 'Hány legfrissebb mix legyen a listában, a megjelenésük óta számolva; 0 = nincs.', 'pl-player' ) ),
 				array( 'accent', '—', __( 'Kiemelő szín.', 'pl-player' ) ),
 			)
 		);
 
 		self::note(
 			__( 'EGY TUDATOS CSERE', 'pl-player' ),
-			__( 'Ez a blokk a szerveren renderelődik, nem külön kéréssel. Page cache mellett tehát néhány óráig állhat elavult adaton. Egy statisztika oldalnál ez jó csere azért, hogy ne minden látogató indítson külön kérést.', 'pl-player' )
+			__( 'Ez a blokk a szerveren renderelődik, nem külön kéréssel. Page cache mellett tehát legfeljebb egy óráig állhat elavult adaton (LiteSpeed alatt a blokk ennyire rövidíti a lap élettartamát). Az egyedi hallgatók, a napszakok és a végighallgatás csak az admin statisztika oldalán látszik.', 'pl-player' )
 		);
 	}
 

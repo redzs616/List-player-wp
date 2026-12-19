@@ -45,6 +45,15 @@ class PLP_Shortcode {
 			true
 		);
 
+		// The statistics block works without it; this only saves the page reload.
+		wp_register_script(
+			'plp-stats',
+			PLP_URL . 'public/js/stats.js',
+			array(),
+			PLP_VERSION,
+			true
+		);
+
 		$settings = plp_get_settings();
 
 		/**
@@ -143,13 +152,15 @@ class PLP_Shortcode {
 	/**
 	 * Renders the public statistics block.
 	 *
-	 * Only the stylesheet is needed — the lists and the trend chart are static markup.
+	 * The block is static markup; the small script only swaps it in place when the
+	 * visitor picks another period or page.
 	 *
 	 * @param array $atts Shortcode attributes.
 	 * @return string
 	 */
 	public static function render_stats( $atts ) {
 		wp_enqueue_style( 'plp-player' );
+		wp_enqueue_script( 'plp-stats' );
 
 		return PLP_Renderer::render_stats( $atts );
 	}

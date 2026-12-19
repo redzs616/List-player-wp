@@ -147,6 +147,10 @@ class PLP_Rest {
 						'type'    => 'string',
 						'default' => '',
 					),
+					'ended'   => array(
+						'type'    => 'boolean',
+						'default' => false,
+					),
 				),
 			)
 		);
@@ -298,13 +302,21 @@ class PLP_Rest {
 				'callback'            => array( __CLASS__, 'get_public_stats' ),
 				'permission_callback' => '__return_true',
 				'args'                => array(
-					'days'  => array(
+					'days'   => array(
 						'type'    => 'integer',
 						'default' => 30,
 					),
-					'limit' => array(
+					'limit'  => array(
 						'type'    => 'integer',
 						'default' => 10,
+					),
+					'period' => array(
+						'type'    => 'string',
+						'default' => '',
+					),
+					'offset' => array(
+						'type'    => 'integer',
+						'default' => 0,
 					),
 				),
 			)
@@ -693,6 +705,11 @@ class PLP_Rest {
 			$buckets
 		);
 
+		// The player sends this once, when the audio reaches its end by itself.
+		if ( $request->get_param( 'ended' ) ) {
+			PLP_Stats::record_complete( $post_id );
+		}
+
 		return self::no_store( rest_ensure_response( $result ) );
 	}
 
@@ -830,16 +847,53 @@ class PLP_Rest {
 		}
 
 		$limit = max( 1, min( 50, (int) $request->get_param( 'limit' ) ) );
-		$days  = max( 1, min( 90, (int) $request->get_param( 'days' ) ) );
+		$days  = max( 1, min( 365, (int) $request->get_param( 'days' ) ) );
+		$raw   = (string) $request->get_param( 'period' );
 
-		$data = array(
-			'top_plays' => self::decorate( PLP_Stats::top_tracks( 'plays', $limit, 0 ) ),
-			'top_likes' => self::decorate( PLP_Stats::top_tracks( 'likes', $limit, 0 ) ),
-		);
+		if ( '' === $raw ) {
+			// The original shape: all-time top lists and a daily trend.
+			$data = array(
+				'top_plays' => self::decorate( PLP_Stats::top_tracks( 'plays', $limit, 0 ) ),
+				'top_likes' => self::decorate( PLP_Stats::top_tracks( 'likes', $limit, 0 ) ),
+			);
 
-		if ( ! empty( $settings['public_trend'] ) ) {
-			$data['daily'] = PLP_Stats::daily_plays( $days );
+			if ( ! empty( $settings['public_trend'] ) ) {
+				$data['daily'] = PLP_Stats::daily_plays( $days );
+			}
+		} else {
+			$period  = PLP_Stats::sanitize_period( $raw );
+			$offset  = min( 500, absint( $request->get_param( 'offset' ) ) );
+			$summary = PLP_Stats::summary( $period );
+
+			$data = array(
+				'period'    => 0 === $period ? 'all' : $period,
+				// Only what the public block shows. Listener counts stay in the admin.
+				'summary'   => array(
+					'plays'  => $summary['current']['plays'],
+					'likes'  => $summary['current']['likes'],
+					'tracks' => $summary['current']['tracks'],
+					'change' => array(
+						'plays'  => $summary['changes']['plays'],
+						'likes'  => $summary['changes']['likes'],
+						'tracks' => $summary['changes']['tracks'],
+					),
+				),
+				'top_plays' => self::decorate( PLP_Stats::ranking( 'plays', $period, $limit, $offset ) ),
+				'top_likes' => self::decorate( PLP_Stats::ranking( 'likes', $period, $limit, $offset ) ),
+				'total'     => array(
+					'plays' => PLP_Stats::ranking_size( 'plays', $period ),
+					'likes' => PLP_Stats::ranking_size( 'likes', $period ),
+				),
+			);
+
+			if ( ! empty( $settings['public_trend'] ) ) {
+				$data['series'] = PLP_Stats::series( $period );
+			}
 		}
+
+		// Figures an hour old are fine; figures a week old are not, which is what the
+		// page cache would otherwise keep serving.
+		do_action( 'litespeed_control_set_ttl', PLP_Stats_View::cache_ttl() );
 
 		return rest_ensure_response( $data );
 	}

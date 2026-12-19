@@ -745,16 +745,135 @@ html body .plp .plp-hero__track.has-wave input.plp-hero__seek[type="range"] {
  * Public statistics block
  * --------------------------------------------------------------- */
 
+/* Its own side padding: page builders like to pull a module a few pixels past a
+   row that clips overflow, and then the place numbers and the counts at the two
+   edges were cut in half. */
+.plp-stats {
+	--plp-stats-pad: 18px;
+	padding: 4px var( --plp-stats-pad );
+	transition: opacity 0.15s ease;
+}
+
+.plp-stats.is-loading {
+	opacity: 0.55;
+	pointer-events: none;
+}
+
 .plp-stats__columns {
 	display: grid;
-	grid-template-columns: repeat( auto-fit, minmax( 280px, 1fr ) );
+	grid-template-columns: repeat( auto-fit, minmax( min( 280px, 100% ), 1fr ) );
 	gap: var( --plp-gap );
+	margin-bottom: var( --plp-gap );
+}
+
+.plp-stats__block {
+	min-width: 0;
 }
 
 .plp-stats__title {
 	margin: 0 0 10px;
 	font-size: 1.05em;
 }
+
+.plp-stats__note {
+	margin: 6px 0 0;
+	opacity: 0.6;
+	font-size: 0.78em;
+}
+
+/* --- Period selector --- */
+
+.plp-stats__periods {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	justify-content: center;
+	margin: 0 0 var( --plp-gap );
+}
+
+.plp-stats__period {
+	padding: 6px 14px;
+	background: var( --plp-surface );
+	border: 1px solid var( --plp-border );
+	border-radius: 999px;
+	color: inherit;
+	font-size: 0.85em;
+	line-height: 1.2;
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+a.plp-stats__period:hover,
+a.plp-stats__period:focus-visible {
+	background: var( --plp-surface-hover );
+	color: inherit;
+}
+
+.plp-stats__period.is-active {
+	background: var( --plp-accent );
+	border-color: var( --plp-accent );
+	color: #fff;
+	font-weight: 600;
+}
+
+/* --- Headline numbers --- */
+
+.plp-stats__cards {
+	display: grid;
+	grid-template-columns: repeat( auto-fit, minmax( min( 150px, 100% ), 1fr ) );
+	gap: var( --plp-gap );
+}
+
+.plp-stats__card {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	align-items: center;
+	padding: 12px 14px;
+	background: var( --plp-surface );
+	border: 1px solid var( --plp-border );
+	border-radius: var( --plp-radius );
+	text-align: center;
+}
+
+.plp-stats__card-label {
+	opacity: 0.7;
+	font-size: 0.8em;
+}
+
+.plp-stats__card-value {
+	font-size: 1.7em;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.15;
+}
+
+.plp-stats__change {
+	opacity: 0.75;
+	font-size: 0.78em;
+	font-variant-numeric: tabular-nums;
+}
+
+.plp-stats__change.is-up {
+	opacity: 1;
+	color: #2fd37a;
+}
+
+.plp-stats__change.is-down {
+	opacity: 1;
+	color: #ff6b5e;
+}
+
+.plp-stats__cards + .plp-stats__note {
+	margin-bottom: var( --plp-gap );
+	text-align: center;
+}
+
+.plp-stats__cards + .plp-trend {
+	margin-top: var( --plp-gap );
+}
+
+/* --- Top lists --- */
 
 .plp-stats__list {
 	margin: 0;
@@ -767,11 +886,14 @@ html body .plp .plp-hero__track.has-wave input.plp-hero__seek[type="range"] {
 	display: flex;
 	gap: 10px;
 	align-items: center;
-	padding: 7px 10px 7px 32px;
+	min-width: 0;
+	margin: 0;
+	padding: 7px 10px 7px 34px;
 	position: relative;
 	background: var( --plp-surface );
 	border-radius: 8px;
 	counter-increment: plp-stat;
+	list-style: none;
 }
 
 .plp-stats__row + .plp-stats__row {
@@ -782,11 +904,21 @@ html body .plp .plp-hero__track.has-wave input.plp-hero__seek[type="range"] {
 	content: counter( plp-stat );
 	position: absolute;
 	top: 50%;
-	left: 10px;
+	left: 6px;
+	width: 22px;
 	opacity: 0.45;
 	font-size: 0.8em;
 	font-variant-numeric: tabular-nums;
+	text-align: center;
 	transform: translateY( -50% );
+}
+
+.plp-stats__list--plain .plp-stats__row {
+	padding-left: 10px;
+}
+
+.plp-stats__list--plain .plp-stats__row::before {
+	content: none;
 }
 
 .plp-stats__cover {
@@ -841,6 +973,14 @@ html body .plp .plp-hero__track.has-wave input.plp-hero__seek[type="range"] {
 	white-space: nowrap;
 }
 
+.plp-stats__values {
+	display: flex;
+	flex: 0 0 auto;
+	flex-direction: column;
+	gap: 2px;
+	align-items: flex-end;
+}
+
 .plp-stats__value {
 	display: inline-flex;
 	flex: 0 0 auto;
@@ -849,9 +989,99 @@ html body .plp .plp-hero__track.has-wave input.plp-hero__seek[type="range"] {
 	opacity: 0.75;
 	font-size: 0.85em;
 	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
 }
 
-/* --- Public trend chart --- */
+/* --- Pager --- */
+
+.plp-stats__pager {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	justify-content: center;
+	margin-top: 8px;
+}
+
+.plp-stats__page {
+	min-width: 32px;
+	padding: 5px 8px;
+	background: var( --plp-surface );
+	border-radius: 6px;
+	color: inherit;
+	font-size: 0.82em;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.2;
+	text-align: center;
+	text-decoration: none;
+}
+
+a.plp-stats__page:hover,
+a.plp-stats__page:focus-visible {
+	background: var( --plp-surface-hover );
+	color: inherit;
+}
+
+.plp-stats__page.is-active {
+	background: var( --plp-accent );
+	color: #fff;
+	font-weight: 600;
+}
+
+/* --- Genres --- */
+
+.plp-stats__genres {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.plp-stats__genre {
+	display: grid;
+	grid-template-columns: minmax( 0, 1.1fr ) minmax( 60px, 1fr ) auto;
+	gap: 10px;
+	align-items: center;
+	margin: 0;
+	padding: 8px 10px;
+	background: var( --plp-surface );
+	border-radius: 8px;
+	list-style: none;
+	text-align: left;
+}
+
+.plp-stats__genre + .plp-stats__genre {
+	margin-top: 3px;
+}
+
+.plp-stats__genre-name {
+	overflow: hidden;
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.plp-stats__genre-name small {
+	margin-left: 6px;
+	opacity: 0.55;
+	font-size: 0.75em;
+	font-weight: 400;
+}
+
+.plp-stats__genre-bar {
+	display: block;
+	height: 8px;
+	overflow: hidden;
+	background: var( --plp-surface );
+	border-radius: 4px;
+}
+
+.plp-stats__genre-bar span {
+	display: block;
+	height: 100%;
+	background: var( --plp-accent );
+	border-radius: 4px;
+}
+
+/* --- Trend chart --- */
 
 .plp-trend {
 	margin: 0 0 var( --plp-gap );
@@ -862,9 +1092,26 @@ html body .plp .plp-hero__track.has-wave input.plp-hero__seek[type="range"] {
 }
 
 .plp-trend__title {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 12px;
+	justify-content: space-between;
 	margin: 0 0 10px;
 	opacity: 0.75;
 	font-size: 0.85em;
+	text-align: left;
+}
+
+.plp-trend__peak {
+	font-variant-numeric: tabular-nums;
+}
+
+.plp-trend__empty {
+	margin: 0;
+	padding: 24px 0;
+	opacity: 0.6;
+	font-size: 0.9em;
+	text-align: center;
 }
 
 .plp-trend__bars {
@@ -874,12 +1121,21 @@ html body .plp .plp-hero__track.has-wave input.plp-hero__seek[type="range"] {
 	height: 90px;
 }
 
+.plp-trend__bars--dense {
+	gap: 1px;
+}
+
 .plp-trend__bar {
 	flex: 1 1 0;
+	min-width: 1px;
 	min-height: 2px;
 	background: var( --plp-accent );
 	border-radius: 2px 2px 0 0;
 	opacity: 0.85;
+}
+
+.plp-trend__bars--dense .plp-trend__bar {
+	border-radius: 1px 1px 0 0;
 }
 
 .plp-trend__bar:hover {
@@ -888,11 +1144,44 @@ html body .plp .plp-hero__track.has-wave input.plp-hero__seek[type="range"] {
 
 .plp-trend__scale {
 	display: flex;
+	gap: 8px;
 	justify-content: space-between;
 	margin: 6px 0 0;
 	opacity: 0.55;
 	font-size: 0.75em;
 	font-variant-numeric: tabular-nums;
+}
+
+@media ( max-width: 480px ) {
+	.plp-stats {
+		--plp-stats-pad: 16px;
+	}
+
+	.plp-stats__cards {
+		grid-template-columns: repeat( 2, minmax( 0, 1fr ) );
+	}
+
+	/* Three cards: the third spans the row instead of sitting alone on half of it. */
+	.plp-stats__card:last-child:nth-child( odd ) {
+		grid-column: 1 / -1;
+	}
+
+	.plp-stats__card-value {
+		font-size: 1.4em;
+	}
+
+	.plp-stats__periods {
+		gap: 5px;
+	}
+
+	.plp-stats__period {
+		padding: 5px 9px;
+		font-size: 0.8em;
+	}
+
+	.plp-trend {
+		padding: 12px 12px 8px;
+	}
 }
 
 /* The hero layout's list is numbered and denser than the standalone list. */

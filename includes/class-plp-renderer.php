@@ -561,70 +561,15 @@ class PLP_Renderer {
 	}
 
 	/**
-	 * Renders the [playlist_stats] block: public top lists and the traffic trend.
+	 * Renders the [playlist_stats] block.
 	 *
-	 * Rendered on the server rather than fetched: a statistics page a few hours stale is
-	 * no worse for being cached, and it saves every visitor a round trip.
+	 * @see PLP_Stats_View
 	 *
 	 * @param array $atts Shortcode attributes.
 	 * @return string
 	 */
 	public static function render_stats( $atts ) {
-		$atts = shortcode_atts(
-			array(
-				'limit'  => 10,
-				'show'   => 'both',
-				'trend'  => 'yes',
-				'days'   => 30,
-				'accent' => '',
-			),
-			is_array( $atts ) ? $atts : array(),
-			'playlist_stats'
-		);
-
-		$settings = plp_get_settings();
-
-		if ( empty( $settings['public_stats'] ) ) {
-			return '';
-		}
-
-		$limit  = max( 1, min( 50, absint( $atts['limit'] ) ) );
-		$show   = in_array( $atts['show'], array( 'plays', 'likes', 'both' ), true ) ? $atts['show'] : 'both';
-		$days   = max( 7, min( 90, absint( $atts['days'] ) ) );
-		$accent = sanitize_hex_color( (string) $atts['accent'] );
-		$style  = $accent ? 'style="--plp-accent:' . esc_attr( $accent ) . '"' : '';
-
-		ob_start();
-		?>
-		<div class="plp plp-stats" <?php echo $style; // phpcs:ignore WordPress.Security.EscapeOutput ?>>
-
-			<?php if ( self::is_yes( $atts['trend'] ) && ! empty( $settings['public_trend'] ) ) : ?>
-				<?php self::render_trend( PLP_Stats::daily_plays( $days ), $days ); ?>
-			<?php endif; ?>
-
-			<div class="plp-stats__columns">
-				<?php
-				if ( 'likes' !== $show ) {
-					self::render_stats_list(
-						__( 'Legtöbbet hallgatott', 'pl-player' ),
-						PLP_Stats::top_tracks( 'plays', $limit, 0 ),
-						'plays'
-					);
-				}
-
-				if ( 'plays' !== $show ) {
-					self::render_stats_list(
-						__( 'Legkedveltebb', 'pl-player' ),
-						PLP_Stats::top_tracks( 'likes', $limit, 0 ),
-						'likes'
-					);
-				}
-				?>
-			</div>
-		</div>
-		<?php
-
-		return (string) ob_get_clean();
+		return PLP_Stats_View::render( $atts );
 	}
 
 	/**
@@ -773,118 +718,6 @@ class PLP_Renderer {
 		<?php
 
 		return (string) ob_get_clean();
-	}
-
-	/**
-	 * Renders the public traffic trend as a bar chart.
-	 *
-	 * @param array $series Daily series.
-	 * @param int   $days   Days covered.
-	 */
-	private static function render_trend( array $series, $days ) {
-		$max = 0;
-		foreach ( $series as $point ) {
-			$max = max( $max, (int) $point['plays'] );
-		}
-
-		if ( ! $max ) {
-			return;
-		}
-		?>
-		<div class="plp-trend">
-			<p class="plp-trend__title">
-				<?php
-				printf(
-					/* translators: %d: number of days. */
-					esc_html__( 'Lejátszások az elmúlt %d napban', 'pl-player' ),
-					(int) $days
-				);
-				?>
-			</p>
-
-			<div class="plp-trend__bars">
-				<?php
-				foreach ( $series as $point ) {
-					$value = (int) $point['plays'];
-					$share = $value ? max( 3, (int) round( ( $value / $max ) * 100 ) ) : 0;
-
-					printf(
-						'<span class="plp-trend__bar" style="height:%1$d%%" title="%2$s"></span>',
-						(int) $share,
-						esc_attr(
-							sprintf(
-								/* translators: 1: date, 2: play count. */
-								__( '%1$s — %2$s lejátszás', 'pl-player' ),
-								$point['date'],
-								number_format_i18n( $value )
-							)
-						)
-					);
-				}
-				?>
-			</div>
-
-			<p class="plp-trend__scale">
-				<span><?php echo esc_html( $series[0]['date'] ); ?></span>
-				<span><?php echo esc_html( $series[ count( $series ) - 1 ]['date'] ); ?></span>
-			</p>
-		</div>
-		<?php
-	}
-
-	/**
-	 * Renders one public top list.
-	 *
-	 * @param string $title  Heading.
-	 * @param array  $rows   Rows from PLP_Stats::top_tracks().
-	 * @param string $metric `plays` or `likes`.
-	 */
-	private static function render_stats_list( $title, array $rows, $metric ) {
-		echo '<div class="plp-stats__block">';
-		printf( '<h3 class="plp-stats__title">%s</h3>', esc_html( $title ) );
-
-		if ( ! $rows ) {
-			printf( '<p class="plp-empty">%s</p>', esc_html__( 'Még nincs adat.', 'pl-player' ) );
-			echo '</div>';
-			return;
-		}
-
-		echo '<ol class="plp-stats__list">';
-
-		foreach ( $rows as $row ) {
-			$track = PLP_Source::track_data( $row['id'] );
-
-			if ( ! $track ) {
-				continue;
-			}
-			?>
-			<li class="plp-stats__row">
-				<span class="plp-stats__cover" style="--plp-hue:<?php echo esc_attr( (string) $track['hue'] ); ?>">
-					<?php if ( $track['cover'] ) : ?>
-						<img src="<?php echo esc_url( $track['cover'] ); ?>" alt="" loading="lazy" decoding="async" />
-					<?php else : ?>
-						<span aria-hidden="true"><?php echo esc_html( $track['initial'] ); ?></span>
-					<?php endif; ?>
-				</span>
-
-				<span class="plp-stats__meta">
-					<a class="plp-stats__name" href="<?php echo esc_url( $track['permalink'] ); ?>">
-						<?php echo esc_html( $track['title'] ); ?>
-					</a>
-					<?php if ( $track['artist'] ) : ?>
-						<span class="plp-stats__artist"><?php echo esc_html( $track['artist'] ); ?></span>
-					<?php endif; ?>
-				</span>
-
-				<span class="plp-stats__value">
-					<span class="plp-icon plp-icon--<?php echo 'likes' === $metric ? 'heart' : 'headphones'; ?>" aria-hidden="true"></span>
-					<?php echo esc_html( number_format_i18n( (int) $row['value'] ) ); ?>
-				</span>
-			</li>
-			<?php
-		}
-
-		echo '</ol></div>';
 	}
 
 	/**
