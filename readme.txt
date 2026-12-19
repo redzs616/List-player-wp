@@ -2,7 +2,7 @@
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.20.1
+Stable tag: 1.20.2
 License: GPL-2.0-or-later
 
 Kategóriákba rendezett zenelejátszó WordPress oldalra, nyilvános lejátszás- és
@@ -80,6 +80,16 @@ A token szándékosan nem az admin felületen állítható be — az adatbázisb
 tárolt token egy adatbázis-szivárgással együtt kerülne illetéktelen kézbe.
 
 == Fejlesztési állapot ==
+
+Javítva (1.20.2):
+
+* Lejárt belépési kulcs (nonce): ha a hallgató egy másik lapon kijelentkezett
+  vagy újra belépett, vagy a lap egy napnál tovább volt nyitva, a WordPress a
+  lap minden kérését 403-mal elutasította. Elveszett a lejátszás és a kedvelés,
+  nem töltött a lista, és a hely mentése 15 másodpercenként hibát kapott. Most a
+  lejátszó ilyenkor friss kulcsot kér (a WordPress `rest-nonce` műveletével), és
+  megismétli a kérést; ha a hallgató már nincs belépve, vendégként küldi újra, és
+  a hely mentése leáll.
 
 Javítva (1.20.1):
 

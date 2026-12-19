@@ -78,6 +78,9 @@ class PLP_Shortcode {
 				// what lets the REST API recognise their cookie. Printing one for
 				// guests would bake a stale value into page-cached HTML.
 				'nonce'            => is_user_logged_in() ? wp_create_nonce( 'wp_rest' ) : '',
+				// Where a stale nonce is swapped for a fresh one (WordPress core's
+				// rest-nonce action; signed-in visitors only, so guests never call it).
+				'nonceUrl'         => is_user_logged_in() ? esc_url_raw( add_query_arg( 'action', 'rest-nonce', admin_url( 'admin-ajax.php' ) ) ) : '',
 				'thresholdSeconds' => (int) $settings['play_threshold_seconds'],
 				'thresholdPercent' => (int) $settings['play_threshold_percent'],
 				'showStats'        => ! empty( $settings['public_stats'] ),

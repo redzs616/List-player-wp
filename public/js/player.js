@@ -63,6 +63,53 @@
 		return PLPlayer.rest + path + ( query ? '?' + query : '' );
 	}
 
+	/**
+	 * The nonce printed into the page goes stale when the listener signs out (or
+	 * back in) in another tab, or after a day. WordPress then refuses every request
+	 * that carries it with a 403 — even a play or a like, which would be welcome
+	 * without any nonce at all. So a refused nonce is swapped for a fresh one, or
+	 * dropped when the listener is no longer signed in, and the request goes again.
+	 *
+	 * One renewal at a time; every request that was refused meanwhile waits for it.
+	 */
+	var nonceRenewal = null;
+
+	function renewNonce() {
+		if ( nonceRenewal ) {
+			return nonceRenewal;
+		}
+
+		var done = function ( text ) {
+			text = String( text || '' ).trim();
+
+			// admin-ajax answers with a fresh nonce while the listener is signed in,
+			// and with "0" and a 400 once they are not. Anything else is no nonce.
+			PLPlayer.nonce = /^[0-9a-f]{10}$/i.test( text ) ? text : '';
+			nonceRenewal = null;
+
+			return PLPlayer.nonce;
+		};
+
+		if ( ! PLPlayer.nonceUrl ) {
+			return Promise.resolve( done( '' ) );
+		}
+
+		nonceRenewal = fetch( PLPlayer.nonceUrl, {
+			credentials: 'same-origin',
+			cache: 'no-store'
+		} ).then( function ( response ) {
+			return response.ok ? response.text() : '';
+		} ).catch( function () {
+			return '';
+		} ).then( done );
+
+		return nonceRenewal;
+	}
+
+	function isStaleNonce( response, data ) {
+		return 403 === response.status && data && 'rest_cookie_invalid_nonce' === data.code;
+	}
+
 	function send( path, params, options ) {
 		options = options || {};
 
@@ -94,6 +141,25 @@
 				} catch ( error ) {
 					// An HTML body here means something in front of WordPress answered.
 					throw { blocked: true, status: response.status };
+				}
+
+				if ( headers['X-WP-Nonce'] && isStaleNonce( response, data ) ) {
+					// A nonce fresh from the server and still refused: something else
+					// is wrong, and carrying on would only repeat the 403. Go on as a
+					// guest; whatever needs the account will say so.
+					if ( options.nonceRenewed ) {
+						PLPlayer.nonce = '';
+
+						throw data;
+					}
+
+					return renewNonce().then( function () {
+						return send( path, params, {
+							method: options.method,
+							body: options.body,
+							nonceRenewed: true
+						} );
+					} );
 				}
 
 				if ( ! response.ok ) {
