@@ -400,6 +400,12 @@ class PLP_Share {
 	private static function image( array $track ) {
 		$thumbnail = (int) get_post_thumbnail_id( (int) $track['id'] );
 
+		// A neon cover drawn by the plugin is the square cousin of the share picture:
+		// for a link preview the wide one fits better.
+		if ( $thumbnail && 'neon' === get_post_meta( $thumbnail, '_pl_generated_cover', true ) ) {
+			$thumbnail = 0;
+		}
+
 		if ( $thumbnail ) {
 			$source = wp_get_attachment_image_src( $thumbnail, 'large' );
 

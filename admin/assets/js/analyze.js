@@ -28,8 +28,8 @@
 	var running = false;
 	var ctx = null;
 
-	/** Drawing waveforms instead of measuring tempo and mood. */
-	var waves = false;
+	/** What the run does: 'analyze' (tempo and mood), 'waves' (waveforms) or 'covers' (neon covers). */
+	var mode = 'analyze';
 
 	/* ------------------------------------------------------------------
 	 * Helpers
@@ -440,7 +440,38 @@
 		var track = queue[ index ];
 		var $row = addRow( track );
 
-		if ( waves ) {
+		if ( 'covers' === mode ) {
+			$row.find( '[data-state]' ).text( PLPAnalyze.i18n.drawing );
+
+			$.post( PLPAnalyze.ajaxUrl, {
+				action: 'plp_neon_cover',
+				nonce: PLPAnalyze.nonce,
+				id: track.id,
+				variant: $( '#plp-cover-variant' ).val() || 'mix'
+			} ).then( function ( response ) {
+				if ( ! response || ! response.success ) {
+					throw new Error( 'cover' );
+				}
+
+				$row.find( '[data-state]' ).text( PLPAnalyze.i18n.done ).addClass( 'plp-ok' );
+
+				if ( response.data.cover && response.data.cover.url ) {
+					$row.find( '[data-cover]' ).html(
+						$( '<img alt="" width="32" height="32" />' ).attr( 'src', response.data.cover.url )
+					);
+				}
+			} ).catch( function () {
+				$row.find( '[data-state]' ).text( PLPAnalyze.i18n.failed ).addClass( 'plp-bad' );
+			} ).then( function () {
+				index++;
+				progress( index, queue.length );
+				step();
+			} );
+
+			return;
+		}
+
+		if ( 'waves' === mode ) {
 			window.PLPWaveMaker( PLPAnalyze.rest + '/tracks/' + track.id + '/waveform', PLPAnalyze.restNonce ).then( function () {
 				$row.find( '[data-state]' ).text( PLPAnalyze.i18n.done ).addClass( 'plp-ok' );
 			} ).catch( function () {
@@ -506,14 +537,14 @@
 
 	function stop() {
 		running = false;
-		$( '#plp-analyze-start, #plp-waves-start' ).prop( 'disabled', false );
+		$( '#plp-analyze-start, #plp-waves-start, #plp-covers-start' ).prop( 'disabled', false );
 		$( '#plp-analyze-stop' ).prop( 'disabled', true );
 		$( '#plp-analyze-spinner' ).removeClass( 'is-active' );
 	}
 
 	function start() {
 		clearFail();
-		$( '#plp-analyze-start, #plp-waves-start' ).prop( 'disabled', true );
+		$( '#plp-analyze-start, #plp-waves-start, #plp-covers-start' ).prop( 'disabled', true );
 		$( '#plp-analyze-spinner' ).addClass( 'is-active' );
 		$( '#plp-analyze-label' ).text( PLPAnalyze.i18n.loading );
 		$( '#plp-analyze-progress' ).prop( 'hidden', false );
@@ -521,7 +552,8 @@
 		$.post( PLPAnalyze.ajaxUrl, {
 			action: 'plp_analyze_queue',
 			nonce: PLPAnalyze.nonce,
-			waves: waves ? '1' : '0',
+			waves: 'waves' === mode ? '1' : '0',
+			covers: 'covers' === mode ? '1' : '0',
 			redo: $( '#plp-redo' ).is( ':checked' ) ? '1' : '0'
 		} ).done( function ( response ) {
 			if ( ! response || ! response.success ) {
@@ -535,7 +567,7 @@
 			index = 0;
 
 			if ( ! queue.length ) {
-				$( '#plp-analyze-label' ).text( PLPAnalyze.i18n.empty );
+				$( '#plp-analyze-label' ).text( 'covers' === mode ? PLPAnalyze.i18n.noCovers : PLPAnalyze.i18n.empty );
 				stop();
 
 				return;
@@ -554,11 +586,15 @@
 
 	$( function () {
 		$( '#plp-analyze-start' ).on( 'click', function () {
-			waves = false;
+			mode = 'analyze';
 			start();
 		} );
 		$( '#plp-waves-start' ).on( 'click', function () {
-			waves = true;
+			mode = 'waves';
+			start();
+		} );
+		$( '#plp-covers-start' ).on( 'click', function () {
+			mode = 'covers';
 			start();
 		} );
 		$( '#plp-analyze-stop' ).on( 'click', function () {

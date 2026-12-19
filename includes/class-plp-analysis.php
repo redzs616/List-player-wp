@@ -221,10 +221,54 @@ class PLP_Analysis {
 			return new WP_Error( 'plp_bad_image', __( 'A kép túl nagy.', 'pl-player' ) );
 		}
 
+		return self::attach_cover( $post_id, $binary, $extension, $mime, 1 );
+	}
+
+	/**
+	 * Draws a neon cover on the server, in the style of the share picture, for a
+	 * track that has no artwork, and makes it the track's featured image.
+	 *
+	 * @param int    $post_id Post ID.
+	 * @param string $variant Look (see PLP_Share_Image::VARIANTS); 'mix' or empty picks one per track.
+	 * @return int|WP_Error Attachment ID.
+	 */
+	public static function neon_cover( $post_id, $variant = '' ) {
+		$post_id = absint( $post_id );
+
+		if ( ! $post_id || ! current_user_can( 'edit_post', $post_id ) ) {
+			return new WP_Error( 'plp_forbidden', __( 'Nincs jogosultság.', 'pl-player' ) );
+		}
+
+		if ( get_post_thumbnail_id( $post_id ) ) {
+			return new WP_Error( 'plp_has_cover', __( 'Ennek a számnak már van borítója.', 'pl-player' ) );
+		}
+
+		$track = PLP_Source::track_data( $post_id );
+		$bytes = $track ? PLP_Share_Image::cover( $track, $variant ) : false;
+
+		if ( ! $bytes ) {
+			return new WP_Error( 'plp_draw_failed', __( 'A borítót nem sikerült megrajzolni (GD/FreeType kell hozzá).', 'pl-player' ) );
+		}
+
+		return self::attach_cover( $post_id, $bytes, 'jpg', 'image/jpeg', 'neon' );
+	}
+
+	/**
+	 * Puts a generated cover into the media library and makes it the featured image.
+	 *
+	 * @param int        $post_id   Post ID.
+	 * @param string     $binary    Image bytes.
+	 * @param string     $extension File extension.
+	 * @param string     $mime      MIME type.
+	 * @param int|string $style     What drew it: 1 the spectrum cover, 'neon' the share-style one.
+	 * @return int|WP_Error Attachment ID.
+	 */
+	private static function attach_cover( $post_id, $binary, $extension, $mime, $style ) {
 		require_once ABSPATH . 'wp-admin/includes/image.php';
 
 		$slug     = sanitize_title( get_the_title( $post_id ) );
-		$basename = sanitize_file_name( ( $slug ? $slug : 'borito' ) . '-' . $post_id . '-borito.' . $extension );
+		$suffix   = 'neon' === $style ? '-neon-borito.' : '-borito.';
+		$basename = sanitize_file_name( ( $slug ? $slug : 'borito' ) . '-' . $post_id . $suffix . $extension );
 		$uploaded = wp_upload_bits( $basename, null, $binary );
 
 		if ( ! empty( $uploaded['error'] ) || empty( $uploaded['file'] ) ) {
@@ -253,7 +297,7 @@ class PLP_Analysis {
 
 		// Marks it as ours, so a later pass can tell a generated cover from one the
 		// owner chose deliberately.
-		update_post_meta( $attachment_id, '_pl_generated_cover', 1 );
+		update_post_meta( $attachment_id, '_pl_generated_cover', $style );
 
 		set_post_thumbnail( $post_id, $attachment_id );
 

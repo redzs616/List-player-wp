@@ -2,7 +2,7 @@
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.20.2
+Stable tag: 1.21.0
 License: GPL-2.0-or-later
 
 Kategóriákba rendezett zenelejátszó WordPress oldalra, nyilvános lejátszás- és
@@ -80,6 +80,22 @@ A token szándékosan nem az admin felületen állítható be — az adatbázisb
 tárolt token egy adatbázis-szivárgással együtt kerülne illetéktelen kézbe.
 
 == Fejlesztési állapot ==
+
+Új (1.21.0):
+
+* Neon borító a borító nélküli számoknak: az Elemzés oldal új gombja
+  („Neon borítók a borító nélküli számoknak”) a szerveren rajzol négyzetes
+  borítót a megosztókép stílusában — cím, előadó, hossz, hullámforma, a szám
+  saját színével. Hangot nem kell lejátszani, számonként kb. egy másodperc.
+  Kinézetek: fotó a szám színű fénnyel, a szám színére festett fotó, rajzolt
+  klubfények, cím alul, a műfaj színeiben (Techno hideg kék, House meleg
+  narancs, Trance lila, Ambient lágy türkiz, EDM magenta), vagy vegyesen
+  (számonként más, de mindig ugyanaz). A borító `_pl_generated_cover = neon`
+  jelölést kap.
+* Facebook-megosztásnál a neon borítós számok továbbra is a széles,
+  1200×630-as képet küldik, nem a négyzetes borítót.
+* Az elemzés „Borító készítése, ha nincs neki” pipája alapból ki van kapcsolva
+  (korábban egy véletlen elemzés 20 spektrum-borítót tett fel).
 
 Javítva (1.20.2):
 

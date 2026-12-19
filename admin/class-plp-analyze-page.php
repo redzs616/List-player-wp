@@ -33,6 +33,7 @@ class PLP_Analyze_Page {
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'enqueue' ) );
 		add_action( 'wp_ajax_plp_analyze_queue', array( __CLASS__, 'ajax_queue' ) );
 		add_action( 'wp_ajax_plp_analyze_save', array( __CLASS__, 'ajax_save' ) );
+		add_action( 'wp_ajax_plp_neon_cover', array( __CLASS__, 'ajax_neon_cover' ) );
 	}
 
 	/**
@@ -82,6 +83,8 @@ class PLP_Analyze_Page {
 					'finished' => __( 'A köteg végére értünk.', 'pl-player' ),
 					'stopped'  => __( 'Megállítva.', 'pl-player' ),
 					'empty'    => __( 'Nincs elemzésre váró szám.', 'pl-player' ),
+					'noCovers' => __( 'Minden számnak van borítója.', 'pl-player' ),
+					'drawing'  => __( 'Neon borító…', 'pl-player' ),
 					/* translators: 1: done count, 2: total. */
 					'progress' => __( '%1$d / %2$d', 'pl-player' ),
 				),
@@ -111,7 +114,7 @@ class PLP_Analyze_Page {
 			<div class="plp-panel">
 				<p>
 					<label>
-						<input type="checkbox" id="plp-make-covers" checked />
+						<input type="checkbox" id="plp-make-covers" />
 						<?php esc_html_e( 'Borító készítése, ha nincs neki', 'pl-player' ); ?>
 					</label>
 				</p>
@@ -120,6 +123,17 @@ class PLP_Analyze_Page {
 						<input type="checkbox" id="plp-redo" />
 						<?php esc_html_e( 'A már megmért számokat is mérje újra', 'pl-player' ); ?>
 					</label>
+				</p>
+				<p>
+					<label for="plp-cover-variant"><?php esc_html_e( 'Neon borító kinézete:', 'pl-player' ); ?></label>
+					<select id="plp-cover-variant">
+						<option value="mix"><?php esc_html_e( 'Vegyes (számonként más, mindig ugyanaz)', 'pl-player' ); ?></option>
+						<option value="photo"><?php esc_html_e( 'Fotó, a szám színű fénnyel', 'pl-player' ); ?></option>
+						<option value="tint"><?php esc_html_e( 'Fotó, a szám színére festve', 'pl-player' ); ?></option>
+						<option value="club"><?php esc_html_e( 'Rajzolt klubfények', 'pl-player' ); ?></option>
+						<option value="bottom"><?php esc_html_e( 'Fotó, cím alul', 'pl-player' ); ?></option>
+						<option value="genre"><?php esc_html_e( 'Műfaj színeiben', 'pl-player' ); ?></option>
+					</select>
 				</p>
 				<p class="description">
 					<?php esc_html_e( 'Számonként 10–15 másodperc. Hagyd nyitva ezt a lapot, amíg fut — a mérés itt történik, nem a szerveren. Bezárás vagy a Megállítás után a már elkészült számok megmaradnak.', 'pl-player' ); ?>
@@ -132,6 +146,9 @@ class PLP_Analyze_Page {
 				</button>
 				<button type="button" class="button button-large" id="plp-waves-start">
 					<?php esc_html_e( 'Hiányzó hullámformák elkészítése', 'pl-player' ); ?>
+				</button>
+				<button type="button" class="button button-large" id="plp-covers-start">
+					<?php esc_html_e( 'Neon borítók a borító nélküli számoknak', 'pl-player' ); ?>
 				</button>
 				<button type="button" class="button" id="plp-analyze-stop" disabled>
 					<?php esc_html_e( 'Megállítás', 'pl-player' ); ?>
@@ -191,8 +208,9 @@ class PLP_Analyze_Page {
 	public static function ajax_queue() {
 		self::verify();
 
-		$waves = isset( $_POST['waves'] ) && '1' === $_POST['waves'];
-		$redo  = isset( $_POST['redo'] ) && '1' === $_POST['redo'];
+		$waves  = isset( $_POST['waves'] ) && '1' === $_POST['waves'];
+		$covers = isset( $_POST['covers'] ) && '1' === $_POST['covers'];
+		$redo   = isset( $_POST['redo'] ) && '1' === $_POST['redo'];
 
 		$args = array(
 			'post_type'           => PLP_Source::post_types(),
@@ -204,7 +222,14 @@ class PLP_Analyze_Page {
 			'order'               => 'DESC',
 		);
 
-		if ( ! $redo && ! $waves ) {
+		if ( $covers ) {
+			$args['meta_query'] = array( // phpcs:ignore WordPress.DB.SlowDBQuery
+				array(
+					'key'     => '_thumbnail_id',
+					'compare' => 'NOT EXISTS',
+				),
+			);
+		} elseif ( ! $redo && ! $waves ) {
 			$args['meta_query'] = array( // phpcs:ignore WordPress.DB.SlowDBQuery
 				array(
 					'key'     => PLP_Analysis::META_ANALYZED,
@@ -221,7 +246,7 @@ class PLP_Analyze_Page {
 
 			// Nothing to measure without a file; these are already flagged in the track
 			// list, so silently skipping them here is right.
-			if ( '' === $url || ( $waves && ! PLP_Waveform::is_missing( $post->ID ) ) ) {
+			if ( '' === $url || ( $waves && ! PLP_Waveform::is_missing( $post->ID ) ) || ( $covers && get_post_thumbnail_id( $post->ID ) ) ) {
 				continue;
 			}
 
@@ -284,6 +309,36 @@ class PLP_Analyze_Page {
 				'values' => $stored,
 				'labels' => PLP_Analysis::labels( $post_id ),
 				'cover'  => $cover,
+			)
+		);
+	}
+
+	/**
+	 * Draws a neon cover on the server for one coverless track.
+	 */
+	public static function ajax_neon_cover() {
+		self::verify();
+
+		$post_id = isset( $_POST['id'] ) ? absint( $_POST['id'] ) : 0;
+		$variant = isset( $_POST['variant'] ) ? sanitize_key( wp_unslash( $_POST['variant'] ) ) : '';
+
+		if ( ! $post_id || ! current_user_can( 'edit_post', $post_id ) ) {
+			wp_send_json_error( array( 'message' => __( 'Érvénytelen szám.', 'pl-player' ) ), 400 );
+		}
+
+		$result = PLP_Analysis::neon_cover( $post_id, $variant );
+
+		if ( is_wp_error( $result ) ) {
+			wp_send_json_error( array( 'message' => $result->get_error_message() ), 400 );
+		}
+
+		wp_send_json_success(
+			array(
+				'id'    => $post_id,
+				'cover' => array(
+					'id'  => $result,
+					'url' => (string) wp_get_attachment_image_url( $result, 'thumbnail' ),
+				),
 			)
 		);
 	}
