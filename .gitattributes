@@ -5,3 +5,6 @@
 # Normalise line endings in the repository, so a Windows checkout does not turn
 # every file into a diff.
 * text=auto
+
+# Fonts for the drawn share pictures.
+*.ttf binary

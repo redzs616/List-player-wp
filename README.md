@@ -1,6 +1,6 @@
 # Lejátszási Lista Player
 
-![Verzió](https://img.shields.io/badge/verzió-1.18.2-blue)
+![Verzió](https://img.shields.io/badge/verzió-1.19.0-blue)
 ![WordPress](https://img.shields.io/badge/WordPress-6.0%2B-21759b)
 ![PHP](https://img.shields.io/badge/PHP-7.4%2B-777bb4)
 ![Licenc](https://img.shields.io/badge/licenc-GPL--2.0%2B-green)
@@ -173,7 +173,22 @@ listába, ugyanabba a keresésbe, ugyanabba a panelbe.
 ```
 
 A címben már meglévő paraméterek megmaradnak, tehát egy lejátszási listából megosztott
-link is a listát nyitja meg. A link megnyitásakor a lejátszó kiválasztja azt a számot
+link is a listát nyitja meg.
+
+**Rövid link.** Ha a Beállítások → Megosztás → „Rövid linkek oldala” ki van választva,
+a megosztás gomb rövid linket ad: `/m/684086`. Ez átirányít arra az oldalra a számmal
+(`/zenelejatszo/?plp_track=684086`). Ha a cím mást is hordoz (lista, keresés), marad
+a teljes link. Oldal nélkül a `/m/123` a szám saját oldalára visz. Az `m` előtag a
+`plp_short_prefix` szűrővel átírható.
+
+**Előnézet (borító).** A `?plp_track=` címre a bővítmény a szám saját megosztási
+címkéit írja ki (`og:url`, `og:title`, `og:description`, `og:image`, `twitter:*`),
+a SEO-bővítményé helyére. Kép: a szám borítója; ha nincs, a bővítmény rajzol egy
+1200×630-as képet (háttér: a beállított kép, a SEO-bővítmény alapképe vagy sötét
+neon; rajta cím, hossz, kategória, hullámforma, betűs-színes jel). A kanonikus link
+nem változik. Szűrők: `plp_share_meta`, `plp_share_draw_image`, `plp_share_background`.
+A Facebook gyorsítótárazza a régi előnézetet: a már megosztott linkekre a Sharing
+Debuggerben „Scrape Again” kell. A link megnyitásakor a lejátszó kiválasztja azt a számot
 és odagörget; a böngésző gesztus nélkül nem mindig engedi magától elindulni, ilyenkor a
 lejátszó kiírja, hogy koppints rá.
 
@@ -652,6 +667,10 @@ figyelmeztet, ha ez a helyzet áll fenn.
 | `plp_client_ip` | filter | IP felismerés proxy vagy Cloudflare mögött |
 | `plp_allow_origin` | filter | Idegen origin engedélyezése az író végpontokon |
 | `plp_github_repo` | filter | A frissítéshez használt tároló felülírása |
+| `plp_share_meta` | filter | Egy megosztott szám előnézete (`null`: marad az oldalé) |
+| `plp_share_draw_image` | filter | Rajzoljon-e képet a borító nélküli számhoz |
+| `plp_share_background` | filter | A rajzolt kép hátterének médiatár-azonosítója |
+| `plp_short_prefix` | filter | A rövid link előtagja (alap: `m`; üres: kikapcsol) |
 
 ## Fejlesztési állapot
 

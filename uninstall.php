@@ -79,3 +79,14 @@ delete_option( 'plp_last_compaction' );
 // edited, so removing it is their call, not ours.
 delete_option( 'plp_manual_page' );
 delete_site_transient( 'plp_github_release' );
+
+// Drawn share pictures (see PLP_Share_Image): files of ours, nobody else's.
+$plp_uploads = wp_upload_dir( null, false );
+if ( empty( $plp_uploads['error'] ) ) {
+	$plp_share_dir = trailingslashit( $plp_uploads['basedir'] ) . 'pl-player/share';
+	foreach ( (array) glob( $plp_share_dir . '/*.jpg' ) as $plp_file ) {
+		wp_delete_file( $plp_file );
+	}
+	@rmdir( $plp_share_dir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+	@rmdir( dirname( $plp_share_dir ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Only if empty.
+}

@@ -627,6 +627,14 @@ class PLP_Manual {
 				'/zenelejatszo/?plp_list=nyari-mix&plp_track=303',
 			)
 		);
+		?>
+		<p class="plpm__p">
+			<?php echo wp_kses_post( __( '<strong>Rövid link:</strong> ha a Beállítások → Megosztás alatt kiválasztod a lejátszó oldalát, a megosztás gomb rövid linket ad (<code>/m/684086</code>), ami azon az oldalon nyitja meg a számot. Listából vagy keresésből megosztva marad a teljes link.', 'pl-player' ) ); ?>
+		</p>
+		<p class="plpm__p">
+			<?php echo wp_kses_post( __( '<strong>Előnézet:</strong> a megosztott link a Facebookon és Messengerben a szám címét és borítóját mutatja. Borító nélküli számhoz a bővítmény saját képet rajzol a címmel, a hosszal és a hullámformával. Ha egy linket korábban már megosztottál, a Facebook a régi előnézetet mutathatja, amíg a Sharing Debuggerben újra be nem olvasod („Scrape Again”).', 'pl-player' ) ); ?>
+		</p>
+		<?php
 	}
 
 	private static function equalizer_section() {

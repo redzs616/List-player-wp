@@ -108,6 +108,8 @@ class PLP_Settings_Page {
 				isset( $current['mark_hotkey'] ) ? (string) $current['mark_hotkey'] : ''
 			),
 			'github_repo'            => self::sanitize_repo( isset( $input['github_repo'] ) ? $input['github_repo'] : '' ),
+			'share_page'             => self::sanitize_page( isset( $input['share_page'] ) ? $input['share_page'] : 0 ),
+			'share_background'       => self::sanitize_image( isset( $input['share_background'] ) ? $input['share_background'] : 0 ),
 		);
 
 		// A changed repository invalidates whatever release was cached for the old one.
@@ -125,6 +127,31 @@ class PLP_Settings_Page {
 		}
 
 		return $clean;
+	}
+
+	/**
+	 * A published page, or 0.
+	 *
+	 * @param mixed $value Raw value.
+	 * @return int
+	 */
+	private static function sanitize_page( $value ) {
+		$page = absint( $value );
+
+		return ( $page && 'page' === get_post_type( $page ) ) ? $page : 0;
+	}
+
+	/**
+	 * An image from the media library, by ID or by its address; 0 for none.
+	 *
+	 * @param mixed $value Raw value.
+	 * @return int
+	 */
+	private static function sanitize_image( $value ) {
+		$value = trim( (string) $value );
+		$id    = ctype_digit( $value ) ? absint( $value ) : absint( attachment_url_to_postid( esc_url_raw( $value ) ) );
+
+		return ( $id && wp_attachment_is_image( $id ) ) ? $id : 0;
 	}
 
 	/**
@@ -356,6 +383,58 @@ class PLP_Settings_Page {
 									placeholder="Ctrl+Shift+-" />
 								<p class="description">
 									<?php esc_html_e( 'Jelölőt tesz a szóló számba ott, ahol a lejátszás éppen tart. Csak annak működik, aki az adott számot szerkesztheti, és nem fut, amíg szövegmezőbe gépelsz. Formátum: módosítók és egy billentyű, pluszjellel elválasztva, például Ctrl+Shift+- vagy Alt+M. Kell bele Ctrl, Alt vagy Meta (vagy egy F-billentyű). Üresen hagyva nincs gyorsbillentyű. A sima Ctrl+- a böngésző kicsinyítése, azt ne add meg.', 'pl-player' ); ?>
+								</p>
+							</td>
+						</tr>
+					</tbody>
+				</table>
+
+				<h2><?php esc_html_e( 'Megosztás', 'pl-player' ); ?></h2>
+				<table class="form-table" role="presentation">
+					<tbody>
+						<tr>
+							<th scope="row">
+								<label for="plp-share-page"><?php esc_html_e( 'Rövid linkek oldala', 'pl-player' ); ?></label>
+							</th>
+							<td>
+								<?php
+								wp_dropdown_pages(
+									array(
+										'name'              => esc_attr( self::OPTION ) . '[share_page]',
+										'id'                => 'plp-share-page',
+										'selected'          => (int) $settings['share_page'],
+										'show_option_none'  => esc_html__( '— Nincs (a lejátszó teljes linket oszt meg) —', 'pl-player' ),
+										'option_none_value' => '0',
+									)
+								);
+								?>
+								<p class="description">
+									<?php
+									printf(
+										/* translators: %s: example short link. */
+										esc_html__( 'Ha kiválasztod a lejátszó oldalát, a megosztás gomb rövid linket ad, például %s, és ez ezen az oldalon nyitja meg a számot. Lejátszási listából vagy keresésből megosztva marad a teljes link, hogy a címzett ugyanazt lássa.', 'pl-player' ),
+										'<code>' . esc_html( home_url( '/' . PLP_Share::PREFIX . '/123' ) ) . '</code>'
+									);
+									?>
+								</p>
+							</td>
+						</tr>
+						<tr>
+							<th scope="row">
+								<label for="plp-share-background"><?php esc_html_e( 'Megosztási kép háttere', 'pl-player' ); ?></label>
+							</th>
+							<td>
+								<input type="text" id="plp-share-background" class="regular-text"
+									name="<?php echo esc_attr( self::OPTION ); ?>[share_background]"
+									value="<?php echo $settings['share_background'] ? esc_attr( (string) (int) $settings['share_background'] ) : ''; ?>"
+									placeholder="<?php esc_attr_e( 'Médiatár-azonosító vagy a kép címe', 'pl-player' ); ?>" />
+								<?php
+								if ( $settings['share_background'] ) {
+									echo '<p>' . wp_get_attachment_image( (int) $settings['share_background'], array( 240, 126 ), false, array( 'style' => 'height:auto;max-width:240px' ) ) . '</p>';
+								}
+								?>
+								<p class="description">
+									<?php esc_html_e( 'Megosztáskor a szám borítója jelenik meg. Borító nélküli számhoz a bővítmény saját, 1200×630-as képet rajzol: ez a háttér, rajta a szám címe, hossza, kategóriája és hullámformája. Üresen a SEO-bővítmény alapértelmezett megosztási képét használja, ha az sincs, sötét neon hátteret.', 'pl-player' ); ?>
 								</p>
 							</td>
 						</tr>

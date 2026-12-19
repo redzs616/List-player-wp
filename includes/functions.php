@@ -87,6 +87,12 @@ function plp_get_settings() {
 		// GitHub repository as `owner/name`, used for update checks. A token for a
 		// private repository goes in wp-config.php as PLP_GITHUB_TOKEN, never here.
 		'github_repo'              => '',
+		// The page a short share link (/m/123) opens the track on. 0: the short link
+		// goes to the track's own page, and the player keeps sharing long links.
+		'share_page'               => 0,
+		// Attachment drawn behind the share picture of a coverless track. 0: the SEO
+		// plugin's default share image if there is one, else a drawn neon background.
+		'share_background'         => 0,
 	);
 
 	$saved = get_option( 'plp_settings', array() );

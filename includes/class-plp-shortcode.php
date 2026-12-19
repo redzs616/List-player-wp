@@ -73,6 +73,8 @@ class PLP_Shortcode {
 				'thresholdPercent' => (int) $settings['play_threshold_percent'],
 				'showStats'        => ! empty( $settings['public_stats'] ),
 				'markHotkey'       => (string) $settings['mark_hotkey'],
+				// Short share links (/m/123), when a share page is set; empty otherwise.
+				'shortBase'        => esc_url_raw( PLP_Share::short_base() ),
 				'i18n'            => array(
 					'play'        => __( 'Lejátszás', 'pl-player' ),
 					'pause'       => __( 'Megállítás', 'pl-player' ),

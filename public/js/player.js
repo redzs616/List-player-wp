@@ -502,6 +502,13 @@
 		try {
 			var url = new URL( window.location.href );
 
+			// The short form (/m/123) opens the share page set in the plugin. It is
+			// used only when this address holds nothing else worth passing on — a
+			// playlist, a search — so a shared view stays the view that was shared.
+			if ( PLPlayer.shortBase && /^\d+$/.test( id ) && ! hasContext( url ) ) {
+				return PLPlayer.shortBase + id;
+			}
+
 			url.searchParams.set( 'plp_track', id );
 			url.hash = '';
 
@@ -510,6 +517,22 @@
 			// No URL constructor: fall back to the track's page rather than nothing.
 			return item.getAttribute( 'data-url' ) || '';
 		}
+	}
+
+	/**
+	 * Whether an address carries state of its own: any parameter but the track,
+	 * Facebook's click id and campaign tags.
+	 */
+	function hasContext( url ) {
+		var found = false;
+
+		url.searchParams.forEach( function ( value, key ) {
+			if ( 'plp_track' !== key && 'fbclid' !== key && 0 !== key.indexOf( 'utm_' ) ) {
+				found = true;
+			}
+		} );
+
+		return found;
 	}
 
 	/**

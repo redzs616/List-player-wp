@@ -2,7 +2,7 @@
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.18.2
+Stable tag: 1.19.0
 License: GPL-2.0-or-later
 
 Kategóriákba rendezett zenelejátszó WordPress oldalra, nyilvános lejátszás- és
@@ -80,6 +80,23 @@ A token szándékosan nem az admin felületen állítható be — az adatbázisb
 tárolt token egy adatbázis-szivárgással együtt kerülne illetéktelen kézbe.
 
 == Fejlesztési állapot ==
+
+Elkészült (1.19.0 — megosztás borítóval és rövid linkkel):
+
+* A megosztott szám linkje (`?plp_track=…`) mostantól a szám saját előnézetét
+  adja a Facebooknak, Messengernek és a többieknek: a szám címét, leírását,
+  saját címét (`og:url`) és a borítóját. Eddig a SEO-bővítmény a lejátszóoldal
+  közös adatait írta ki, ezért minden megosztott szám ugyanúgy nézett ki.
+  A kanonikus link nem változik, a keresőknek továbbra is egy oldal.
+* Borító nélküli számhoz a bővítmény saját, 1200×630-as képet rajzol: a beállított
+  háttérképen (vagy a SEO-bővítmény alapképén, ha az sincs, sötét neon háttéren)
+  a szám címe neonnal, hossza, kategóriái, hullámformája és a lejátszó betűs-színes
+  jele. Egyszer készül el, a feltöltések `pl-player/share` mappájába; ha a cím
+  vagy a háttér változik, újat rajzol. GD és FreeType kell hozzá; a két betűtípus
+  (Russo One, Inter; SIL OFL) a bővítményben van.
+* Rövid link: `/m/123`. A Beállítások → Megosztás → „Rövid linkek oldala” oldalra
+  visz a számmal. Ha az oldal ki van választva, a megosztás gomb ezt adja;
+  lejátszási listából vagy keresésből megosztva marad a teljes link.
 
 Elkészült (1.18.2 — a lejátszó követi a bejegyzés hangfájlját):
 
