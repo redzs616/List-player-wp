@@ -866,21 +866,26 @@ class PLP_Stats {
 		$likes  = plp_likes_table();
 		$since  = '' === $since ? '9999-12-31 23:59:59' : $since;
 
+		// Only tracks still on the site count, as in the all-time counters: those
+		// go with a deleted post, its log rows stay behind.
+		$join_events = self::visible_join( 'e.track_id' );
+		$join_likes  = self::visible_join( 'l.track_id' );
+
 		// One pass over the window. A guest is told apart by the hashed cookie, a
 		// signed-in listener by the account, so the same person on two devices is
 		// one listener when signed in and two when not.
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
 		$row = $wpdb->get_row(
 			$wpdb->prepare(
 				"SELECT
-					SUM( event_type = %s ) AS plays,
-					COUNT( DISTINCT CASE WHEN event_type = %s THEN IF( user_id > 0, CONCAT( 'u', user_id ), CONCAT( 'v', visitor_hash ) ) END ) AS listeners,
-					COUNT( DISTINCT CASE WHEN event_type = %s THEN track_id END ) AS tracks,
-					SUM( event_type = %s ) AS completes,
-					SUM( CASE WHEN event_type = %s THEN value ELSE 0 END ) AS listened,
-					SUM( event_type = %s AND created_at >= %s ) AS measured
-				FROM {$events}
-				WHERE created_at >= %s AND created_at < %s",
+					SUM( e.event_type = %s ) AS plays,
+					COUNT( DISTINCT CASE WHEN e.event_type = %s THEN IF( e.user_id > 0, CONCAT( 'u', e.user_id ), CONCAT( 'v', e.visitor_hash ) ) END ) AS listeners,
+					COUNT( DISTINCT CASE WHEN e.event_type = %s THEN e.track_id END ) AS tracks,
+					SUM( e.event_type = %s ) AS completes,
+					SUM( CASE WHEN e.event_type = %s THEN e.value ELSE 0 END ) AS listened,
+					SUM( e.event_type = %s AND e.created_at >= %s ) AS measured
+				FROM {$events} e {$join_events}
+				WHERE e.created_at >= %s AND e.created_at < %s",
 				self::EVENT_PLAY,
 				self::EVENT_PLAY,
 				self::EVENT_PLAY,
@@ -898,12 +903,12 @@ class PLP_Stats {
 		// count a like that was later taken back, or the same like given five times.
 		$like_count = (int) $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT COUNT(*) FROM {$likes} WHERE created_at >= %s AND created_at < %s",
+				"SELECT COUNT(*) FROM {$likes} l {$join_likes} WHERE l.created_at >= %s AND l.created_at < %s",
 				$window[0],
 				$window[1]
 			)
 		);
-		// phpcs:enable WordPress.DB.DirectDatabaseQuery
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
 
 		$measured = (int) $row['measured'];
 		$listened = (int) $row['listened'];
@@ -1004,14 +1009,15 @@ class PLP_Stats {
 		$days   = absint( $days );
 		$table  = plp_events_table();
 		$offset = self::offset();
+		$join   = self::visible_join( 'e.track_id' );
 
 		if ( ! $days ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
 			$rows = $wpdb->get_results(
 				$wpdb->prepare(
-					"SELECT DATE_FORMAT( created_at + INTERVAL %d SECOND, '%%Y-%%m' ) AS month, COUNT(*) AS plays
-					FROM {$table}
-					WHERE event_type = %s
+					"SELECT DATE_FORMAT( e.created_at + INTERVAL %d SECOND, '%%Y-%%m' ) AS month, COUNT(*) AS plays
+					FROM {$table} e {$join}
+					WHERE e.event_type = %s
 					GROUP BY month
 					ORDER BY month ASC",
 					$offset,
@@ -1055,12 +1061,12 @@ class PLP_Stats {
 
 		$span = $days;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT DATE( created_at + INTERVAL %d SECOND ) AS day, COUNT(*) AS plays
-				FROM {$table}
-				WHERE event_type = %s AND created_at >= %s
+				"SELECT DATE( e.created_at + INTERVAL %d SECOND ) AS day, COUNT(*) AS plays
+				FROM {$table} e {$join}
+				WHERE e.event_type = %s AND e.created_at >= %s
 				GROUP BY day",
 				$offset,
 				self::EVENT_PLAY,
@@ -1473,10 +1479,12 @@ class PLP_Stats {
 		$table  = plp_events_table();
 		$window = self::window( absint( $days ) );
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$join = self::visible_join( 'e.track_id' );
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
 		$stamps = $wpdb->get_col(
 			$wpdb->prepare(
-				"SELECT created_at FROM {$table} WHERE event_type = %s AND created_at >= %s",
+				"SELECT e.created_at FROM {$table} e {$join} WHERE e.event_type = %s AND e.created_at >= %s",
 				self::EVENT_PLAY,
 				$window[0]
 			)

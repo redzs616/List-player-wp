@@ -2,7 +2,7 @@
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.20.0
+Stable tag: 1.20.1
 License: GPL-2.0-or-later
 
 Kategóriákba rendezett zenelejátszó WordPress oldalra, nyilvános lejátszás- és
@@ -80,6 +80,13 @@ A token szándékosan nem az admin felületen állítható be — az adatbázisb
 tárolt token egy adatbázis-szivárgással együtt kerülne illetéktelen kézbe.
 
 == Fejlesztési állapot ==
+
+Javítva (1.20.1):
+
+* Az időszakos statisztika (összesítő számok, grafikon, hőtérkép) csak a még
+  megjelent számokat számolja, mint a „minden idők” számlálók. Eddig egy törölt
+  szám lejátszásai és kedvelései is benne voltak, így az „1 év” többet mutatott,
+  mint a „minden idők”.
 
 Elkészült (1.20.0 — részletes statisztika):
 
