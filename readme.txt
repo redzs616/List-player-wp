@@ -2,7 +2,7 @@
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.21.0
+Stable tag: 1.21.1
 License: GPL-2.0-or-later
 
 Kategóriákba rendezett zenelejátszó WordPress oldalra, nyilvános lejátszás- és
@@ -80,6 +80,14 @@ A token szándékosan nem az admin felületen állítható be — az adatbázisb
 tárolt token egy adatbázis-szivárgással együtt kerülne illetéktelen kézbe.
 
 == Fejlesztési állapot ==
+
+Javítás (1.21.1):
+
+* A kiemelt lista (hero) sorszáma saját helyet kap a lejátszógomb előtt.
+  Eddig a sor bal belső margójában állt; ha a téma ezt !important-tal
+  felülírta (a mixenet Divi CSS-e minden sort 13 px-re állít), a szám a
+  gombra csúszott: alig volt olvasható, és a gomb bal negyede nem fogadta a
+  kattintást. A szám most kattintás-átengedő és kicsit világosabb.
 
 Új (1.21.0):
 

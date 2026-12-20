@@ -1199,20 +1199,24 @@ a.plp-stats__page:focus-visible {
 	counter-increment: plp-row;
 }
 
+/* The row number is a flex item of its own in front of the play button, not an
+   absolutely placed label in the row's left padding: themes that set the row's
+   padding with !important (the mixenet Divi CSS does) took that room away and the
+   number ended up on top of the button, swallowing clicks on its left part. */
 .plp--hero .plp-track::after {
 	content: counter( plp-row );
-	position: absolute;
-	top: 50%;
-	left: 12px;
-	opacity: 0.4;
+	flex: 0 0 auto;
+	order: -1;
+	min-width: 2ch;
+	opacity: 0.6;
 	font-size: 0.8em;
 	font-variant-numeric: tabular-nums;
-	transform: translateY( -50% );
+	text-align: right;
+	pointer-events: none;
 }
 
 .plp--hero .plp-track {
 	position: relative;
-	padding-left: 42px;
 }
 
 .plp--hero .plp-track:hover {
@@ -2630,14 +2634,6 @@ a.plp-stats__page:focus-visible {
 	.plp-track__cover {
 		width: 38px;
 		height: 38px;
-	}
-
-	.plp--hero .plp-track {
-		padding-left: 32px;
-	}
-
-	.plp--hero .plp-track::after {
-		left: 8px;
 	}
 
 	.plp-nav__item,
