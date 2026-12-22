@@ -174,14 +174,14 @@ class PLP_Playlist {
 
 			$out[] = array(
 				'id'       => (int) $playlist->ID,
-				'title'    => get_the_title( $playlist ),
+				'title'    => PLP_Source::plain_title( $playlist ),
 				'slug'     => $playlist->post_name,
 				'count'    => count( $ids ),
 				'seconds'  => $seconds,
 				'duration' => plp_format_listening_time( $seconds ),
 				'cover'    => $thumbnail ? (string) wp_get_attachment_image_url( $thumbnail, 'medium' ) : '',
 				'hue'      => PLP_Source::cover_hue( $playlist->ID ),
-				'initial'  => PLP_Source::cover_initial( get_the_title( $playlist ) ),
+				'initial'  => PLP_Source::cover_initial( PLP_Source::plain_title( $playlist ) ),
 				'excerpt'  => wp_trim_words( wp_strip_all_tags( (string) $playlist->post_content ), 22, '…' ),
 			);
 		}
@@ -260,7 +260,7 @@ class PLP_Playlist {
 
 			$out[] = array(
 				'id'    => (int) $playlist->ID,
-				'title' => get_the_title( $playlist ),
+				'title' => PLP_Source::plain_title( $playlist ),
 				'count' => count( $ids ),
 				'has'   => $track_id && in_array( $track_id, $ids, true ),
 			);

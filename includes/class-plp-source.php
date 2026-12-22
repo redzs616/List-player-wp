@@ -606,11 +606,12 @@ class PLP_Source {
 		$duration     = absint( get_post_meta( $post->ID, '_pl_duration', true ) );
 		$show_stats   = (bool) plp_get_settings()['public_stats'];
 		$thumbnail_id = (int) get_post_thumbnail_id( $post->ID );
+		$title        = self::plain_title( $post );
 
 		$data = array(
 			'id'             => (int) $post->ID,
 			'post_type'      => $post->post_type,
-			'title'          => get_the_title( $post ),
+			'title'          => $title,
 			'permalink'      => (string) get_permalink( $post ),
 			'artist'         => (string) get_post_meta( $post->ID, '_pl_artist', true ),
 			'album'          => (string) get_post_meta( $post->ID, '_pl_album', true ),
@@ -621,7 +622,7 @@ class PLP_Source {
 			'cover'          => $thumbnail_id ? (string) wp_get_attachment_image_url( $thumbnail_id, 'medium' ) : '',
 			'cover_large'    => $thumbnail_id ? (string) wp_get_attachment_image_url( $thumbnail_id, 'large' ) : '',
 			'hue'            => self::cover_hue( $post->ID ),
-			'initial'        => self::cover_initial( get_the_title( $post ) ),
+			'initial'        => self::cover_initial( $title ),
 			// Measured, not guessed — see PLP_Analysis.
 			'labels'         => PLP_Analysis::labels( $post->ID ),
 			'description'    => self::excerpt( $post ),
@@ -641,6 +642,20 @@ class PLP_Source {
 		 * @param WP_Post $post Post object.
 		 */
 		return apply_filters( 'plp_track_data', $data, $post );
+	}
+
+	/**
+	 * A post title as plain text.
+	 *
+	 * WordPress hands titles over as HTML, with a dash already turned into `&#8211;`.
+	 * The player's script sets them as text, where that code would show up as it is.
+	 * Whoever prints the result in HTML has to escape it.
+	 *
+	 * @param int|WP_Post $post Post ID or object.
+	 * @return string
+	 */
+	public static function plain_title( $post ) {
+		return html_entity_decode( wp_strip_all_tags( get_the_title( $post ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 	}
 
 	/**

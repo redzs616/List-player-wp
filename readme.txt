@@ -2,7 +2,7 @@
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.21.2
+Stable tag: 1.21.3
 License: GPL-2.0-or-later
 
 Kategóriákba rendezett zenelejátszó WordPress oldalra, nyilvános lejátszás- és
@@ -80,6 +80,13 @@ A token szándékosan nem az admin felületen állítható be — az adatbázisb
 tárolt token egy adatbázis-szivárgással együtt kerülne illetéktelen kézbe.
 
 == Fejlesztési állapot ==
+
+Javítás (1.21.3):
+
+* A címekben és a lejátszási listák nevében nem látszik többé HTML-kód
+  (például `&#8211;` a gondolatjel helyén). Szűrés, keresés és lapozás után
+  jelent meg, mert a lejátszó HTML-ként kódolt címet kapott, de szövegként
+  írta ki.
 
 Javítás (1.21.2):
 
