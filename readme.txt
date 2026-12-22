@@ -2,7 +2,7 @@
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.21.1
+Stable tag: 1.21.2
 License: GPL-2.0-or-later
 
 Kategóriákba rendezett zenelejátszó WordPress oldalra, nyilvános lejátszás- és
@@ -80,6 +80,17 @@ A token szándékosan nem az admin felületen állítható be — az adatbázisb
 tárolt token egy adatbázis-szivárgással együtt kerülne illetéktelen kézbe.
 
 == Fejlesztési állapot ==
+
+Javítás (1.21.2):
+
+* A tömeges import kihagyja azt a hangfájlt, amelyet már játszik egy bejegyzés —
+  zeneszám, podcast epizód vagy más, a lejátszóba bevont tartalom, akkor is, ha
+  az piszkozat vagy privát. Eddig csak a zeneszámokat nézte, ezért a podcastok
+  hangfájljaiból mindig új, dupla szám készült. A más néven feltöltött, de
+  bájtra azonos fájlt is felismeri. A táblázat kiírja és belinkeli, melyik
+  bejegyzésben szól már a felvétel. A Lomtárban lévő bejegyzés nem számít.
+* A lejátszó kategóriái (műfajai) a bevont tartalomtípusokra is
+  beállíthatók, így egy podcast epizód is megjelenhet a műfaj-füleken.
 
 Javítás (1.21.1):
 

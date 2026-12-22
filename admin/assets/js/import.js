@@ -77,6 +77,15 @@
 		}
 	}
 
+	/**
+	 * Says which post already plays a file, so the skipped row explains itself.
+	 */
+	function usedText( title ) {
+		return title
+			? PLPImport.i18n.usedBy.replace( '%s', function () { return title; } )
+			: PLPImport.i18n.alreadyImported;
+	}
+
 	function buildRow( row ) {
 		var tr = el( 'tr' );
 
@@ -108,7 +117,7 @@
 
 		if ( row.existing_id ) {
 			tr.className = 'plp-row--skipped';
-			setStatus( tr, PLPImport.i18n.alreadyImported, 'plp-status--skipped', row.existing_link );
+			setStatus( tr, usedText( row.existing_title ), 'plp-status--skipped', row.existing_link );
 		} else {
 			setStatus( tr, PLPImport.i18n.pending, 'plp-status--pending' );
 		}
@@ -282,7 +291,7 @@
 				counters.skipped++;
 				setStatus(
 					tr,
-					PLPImport.i18n.alreadyImported,
+					usedText( data.data && data.data.title ),
 					'plp-status--skipped',
 					data.data && data.data.edit_link
 				);

@@ -57,6 +57,7 @@ class PLP_Importer {
 				'has_cover'      => self::has_extracted_cover( $attachment_id ),
 				'existing_id'    => $existing_id,
 				'existing_link'  => $existing_id ? (string) get_edit_post_link( $existing_id, 'raw' ) : '',
+				'existing_title' => $existing_id ? self::plain_title( $existing_id ) : '',
 			);
 		}
 
@@ -97,25 +98,199 @@ class PLP_Importer {
 	}
 
 	/**
-	 * Finds a track that already points at this attachment.
+	 * Finds a post that already plays this recording.
+	 *
+	 * Every post type the player covers counts, not only tracks: a podcast episode and
+	 * a track made from the same MP3 are the same mix listed twice. Posts in the bin do
+	 * not count, so a deleted track can be imported again.
 	 *
 	 * @param int $attachment_id Attachment ID.
-	 * @return int Track ID, or 0.
+	 * @return int Post ID, or 0. A published post is preferred over any other.
 	 */
 	public static function find_existing_track( $attachment_id ) {
+		$attachment_id = absint( $attachment_id );
+
 		$existing = get_posts(
 			array(
-				'post_type'        => PLP_Post_Types::TRACK,
+				'post_type'        => PLP_Source::post_types(),
 				'post_status'      => 'any',
-				'numberposts'      => 1,
+				'numberposts'      => 20,
 				'fields'           => 'ids',
 				'meta_key'         => '_pl_attachment_id', // phpcs:ignore WordPress.DB.SlowDBQuery
-				'meta_value'       => absint( $attachment_id ), // phpcs:ignore WordPress.DB.SlowDBQuery
+				'meta_value'       => $attachment_id, // phpcs:ignore WordPress.DB.SlowDBQuery
 				'suppress_filters' => true,
 			)
 		);
 
+		if ( ! $existing ) {
+			$existing = self::posts_naming_file( $attachment_id );
+		}
+
+		if ( ! $existing ) {
+			$existing = self::posts_with_same_content( $attachment_id );
+		}
+
+		foreach ( $existing as $post_id ) {
+			if ( 'publish' === get_post_status( $post_id ) ) {
+				return (int) $post_id;
+			}
+		}
+
 		return $existing ? (int) $existing[0] : 0;
+	}
+
+	/**
+	 * A post title as plain text: the import table sets it as text, not as HTML.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return string
+	 */
+	private static function plain_title( $post_id ) {
+		return html_entity_decode( wp_strip_all_tags( get_the_title( $post_id ) ), ENT_QUOTES, 'UTF-8' );
+	}
+
+	/**
+	 * Posts that play this file by its address rather than by its attachment ID.
+	 *
+	 * An episode nobody has played yet carries no plugin meta, only an `enclosure` field
+	 * or an `[audio]` shortcode. Merely mentioning the file is not enough — an old
+	 * shortcode may list several — so the player's own answer decides.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 * @return int[]
+	 */
+	private static function posts_naming_file( $attachment_id ) {
+		global $wpdb;
+
+		$file = ltrim( (string) get_post_meta( $attachment_id, '_wp_attached_file', true ), '/' );
+
+		if ( '' === $file ) {
+			return array();
+		}
+
+		$types   = PLP_Source::post_types();
+		$plain   = '%' . $wpdb->esc_like( '/' . $file ) . '%';
+		$encoded = '%' . $wpdb->esc_like( '/' . implode( '/', array_map( 'rawurlencode', explode( '/', $file ) ) ) ) . '%';
+		$holders = implode( ',', array_fill( 0, count( $types ), '%s' ) );
+
+		// phpcs:disable WordPress.DB.PreparedSQL, WordPress.DB.PreparedSQLPlaceholders, WordPress.DB.DirectDatabaseQuery
+		$candidates = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT DISTINCT p.ID
+				FROM {$wpdb->posts} p
+				LEFT JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key IN ( 'enclosure', '_pl_external_url' )
+				WHERE p.post_type IN ( {$holders} )
+				AND p.post_status NOT IN ( 'trash', 'auto-draft', 'inherit' )
+				AND ( p.post_content LIKE %s OR p.post_content LIKE %s OR m.meta_value LIKE %s OR m.meta_value LIKE %s )
+				LIMIT 20",
+				array_merge( $types, array( $plain, $encoded, $plain, $encoded ) )
+			)
+		);
+		// phpcs:enable
+
+		$found = array();
+
+		foreach ( $candidates as $post_id ) {
+			$path = rawurldecode( (string) wp_parse_url( PLP_Source::audio_url( $post_id ), PHP_URL_PATH ) );
+			$tail = '/' . $file;
+
+			if ( substr( $path, -strlen( $tail ) ) === $tail ) {
+				$found[] = (int) $post_id;
+			}
+		}
+
+		return $found;
+	}
+
+	/**
+	 * Posts whose own file is a byte-for-byte copy of this one under another name.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 * @return int[]
+	 */
+	private static function posts_with_same_content( $attachment_id ) {
+		global $wpdb;
+
+		$path = (string) get_attached_file( $attachment_id );
+		$size = '' !== $path && is_file( $path ) ? (int) filesize( $path ) : 0;
+
+		if ( ! $size ) {
+			return array();
+		}
+
+		$types   = PLP_Source::post_types();
+		$holders = implode( ',', array_fill( 0, count( $types ), '%s' ) );
+
+		// phpcs:disable WordPress.DB.PreparedSQL, WordPress.DB.PreparedSQLPlaceholders, WordPress.DB.DirectDatabaseQuery
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT p.ID AS post_id, m.meta_value AS attachment_id
+				FROM {$wpdb->posts} p
+				INNER JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = '_pl_attachment_id'
+				WHERE p.post_type IN ( {$holders} )
+				AND p.post_status NOT IN ( 'trash', 'auto-draft', 'inherit' )
+				AND m.meta_value > 0",
+				$types
+			)
+		);
+		// phpcs:enable
+
+		if ( ! $rows ) {
+			return array();
+		}
+
+		update_postmeta_cache( array_map( 'absint', wp_list_pluck( $rows, 'attachment_id' ) ) );
+
+		$found = array();
+		$print = '';
+
+		foreach ( $rows as $row ) {
+			$other = (string) get_attached_file( absint( $row->attachment_id ) );
+
+			// The size settles nearly every pair without opening either file.
+			if ( '' === $other || ! is_file( $other ) || (int) filesize( $other ) !== $size ) {
+				continue;
+			}
+
+			if ( '' === $print ) {
+				$print = self::fingerprint( $path, $size );
+			}
+
+			if ( '' !== $print && self::fingerprint( $other, $size ) === $print ) {
+				$found[] = (int) $row->post_id;
+			}
+		}
+
+		return $found;
+	}
+
+	/**
+	 * A hash of a few pieces of a file.
+	 *
+	 * Two recordings of the same length and bit rate can match in size to the byte, but
+	 * not in what is inside. Reading a gigabyte to tell them apart would be too slow.
+	 *
+	 * @param string $path File path.
+	 * @param int    $size File size in bytes.
+	 * @return string Empty when the file cannot be read.
+	 */
+	private static function fingerprint( $path, $size ) {
+		$handle = fopen( $path, 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+
+		if ( ! $handle ) {
+			return '';
+		}
+
+		$data = '';
+
+		foreach ( array( 0, 0.25, 0.5, 0.75, 0.95 ) as $share ) {
+			fseek( $handle, (int) floor( $size * $share ) );
+			$data .= md5( (string) fread( $handle, 65536 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		}
+
+		fclose( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+
+		return md5( $data );
 	}
 
 	/* ---------------------------------------------------------------------
@@ -139,9 +314,10 @@ class PLP_Importer {
 		if ( $existing_id ) {
 			return new WP_Error(
 				'plp_duplicate',
-				__( 'Ehhez a fájlhoz már tartozik zeneszám.', 'pl-player' ),
+				__( 'Ezt a felvételt már játssza egy bejegyzés.', 'pl-player' ),
 				array(
 					'post_id'   => $existing_id,
+					'title'     => self::plain_title( $existing_id ),
 					'edit_link' => (string) get_edit_post_link( $existing_id, 'raw' ),
 				)
 			);

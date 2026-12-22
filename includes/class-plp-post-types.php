@@ -154,7 +154,7 @@ class PLP_Post_Types {
 
 		register_taxonomy(
 			self::CATEGORY,
-			array( self::TRACK ),
+			self::category_post_types(),
 			array(
 				'labels'            => $labels,
 				'public'            => true,
@@ -170,6 +170,23 @@ class PLP_Post_Types {
 				),
 			)
 		);
+	}
+
+	/**
+	 * Post types that may be put in the player's categories.
+	 *
+	 * Everything the player covers, so a podcast episode can sit under the same genre tab
+	 * as a track. Read from the settings rather than PLP_Source::post_types(): that one
+	 * drops types not registered yet, and another plugin may register its own after us.
+	 *
+	 * @return string[]
+	 */
+	private static function category_post_types() {
+		$settings = plp_get_settings();
+		$types    = array_filter( array_map( 'sanitize_key', (array) $settings['post_types'] ) );
+		$types    = array_diff( $types, array( self::TRACK, self::PLAYLIST ) );
+
+		return array_values( array_unique( array_merge( array( self::TRACK ), $types ) ) );
 	}
 
 	/**

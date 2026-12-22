@@ -87,6 +87,8 @@ class PLP_Import_Page {
 					'working'         => __( 'Létrehozás…', 'pl-player' ),
 					'created'         => __( 'Létrehozva', 'pl-player' ),
 					'alreadyImported' => __( 'Már importálva', 'pl-player' ),
+					/* translators: %s: title of the post that plays the file. */
+					'usedBy'          => __( 'Már szól: %s', 'pl-player' ),
 					'failed'          => __( 'Hiba', 'pl-player' ),
 					'networkError'    => __( 'A kérés nem jutott el a szerverig.', 'pl-player' ),
 					'noSelection'     => __( 'Jelöld ki, melyik számokat importáljuk.', 'pl-player' ),
