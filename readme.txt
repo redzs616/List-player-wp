@@ -2,7 +2,7 @@
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.21.3
+Stable tag: 1.22.0
 License: GPL-2.0-or-later
 
 Kategóriákba rendezett zenelejátszó WordPress oldalra, nyilvános lejátszás- és
@@ -80,6 +80,21 @@ A token szándékosan nem az admin felületen állítható be — az adatbázisb
 tárolt token egy adatbázis-szivárgással együtt kerülne illetéktelen kézbe.
 
 == Fejlesztési állapot ==
+
+Elkészült (1.22.0 — nagyítható hullámforma):
+
+**A kiemelt panel hullámformájába bele lehet nagyítani.** A rajz alatti − és +
+gombbal, gépen Ctrl + görgővel, telefonon két ujjal. Alatta egy vékony sáv mutatja,
+a szám melyik része látszik; a sávot húzva a kép odébb csúszik.
+
+* Nagyítva a tekerés is pontosabb: a csúszka ilyenkor csak a látható részt fogja át.
+  Egy négy és fél órás mixnél egy lépés 16 másodperc helyett 0,2 másodperc.
+* A kép követi a lejátszást. Ha valaki elhúzza máshová, ott marad, amíg a zene oda
+  nem ér, vagy amíg nem ugrik a számban.
+* Nagyításkor részletesebb rajz töltődik be. Ezt számonként egyszer kell elkészíteni:
+  ha szerkesztő nagyít bele egy olyan számba, amelynek még nincs, a böngészője
+  elkészíti. Addig a sima rajz nagyítódik.
+* Telefonon a panel tartalma szerkesztőként belépve sem lóg ki kétoldalt.
 
 Javítás (1.21.3):
 

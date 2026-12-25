@@ -935,7 +935,10 @@
 				markEdit: q( '[data-plp-mark-edit]', root ),
 				markAdd: q( '[data-plp-mark-add]', root ),
 				markList: q( '[data-plp-mark-list]', root ),
-				markNote: q( '[data-plp-mark-note]', root )
+				markNote: q( '[data-plp-mark-note]', root ),
+				// The part of the waveform on screen, and where playback stands.
+				view: { from: 0, span: 1 },
+				share: 0
 			} : null;
 		}
 
@@ -1089,11 +1092,15 @@
 
 	var waves = {};
 
+	/** Detailed outlines by post ID; null while one is being fetched. */
+	var details = {};
+
 	function clearWave( hero ) {
 		hero.wavePoints = null;
 
 		if ( hero.wave ) {
 			hero.wave.hidden = true;
+			hero.zoom.row.hidden = true;
 			hero.wave.parentNode.classList.remove( 'has-wave' );
 		}
 	}
@@ -1107,8 +1114,15 @@
 
 		var id = item.getAttribute( 'data-id' );
 
+		// Another recording starts out whole, from its beginning.
+		if ( hero.waveFor !== id ) {
+			hero.share = 0;
+			setView( hero, 0, 1 );
+		}
+
 		// A slow answer for the previous track must not land on this one.
 		hero.waveFor = id;
+		hero.seconds = item.getAttribute( 'data-duration' );
 
 		var show = function ( points ) {
 			waves[ id ] = points;
@@ -1136,9 +1150,13 @@
 	}
 
 	/**
-	 * Has the outline made, when the person listening may edit the track.
+	 * Has an outline made, when the person listening may edit the track.
+	 *
+	 * @param {string} id      Post ID.
+	 * @param {number} seconds Length of the recording for a detailed outline; left out
+	 *                         for the plain one.
 	 */
-	function makeWave( id ) {
+	function makeWave( id, seconds ) {
 		return new Promise( function ( resolve, reject ) {
 			if ( window.PLPWaveMaker ) {
 				resolve();
@@ -1153,7 +1171,7 @@
 			script.onerror = reject;
 			document.head.appendChild( script );
 		} ).then( function () {
-			return window.PLPWaveMaker( PLPlayer.rest + '/tracks/' + id + '/waveform', PLPlayer.nonce );
+			return window.PLPWaveMaker( PLPlayer.rest + '/tracks/' + id + '/waveform', PLPlayer.nonce, seconds );
 		} );
 	}
 
@@ -1167,6 +1185,7 @@
 			hero.wave.appendChild( document.createElement( 'canvas' ) );
 			hero.wave.appendChild( document.createElement( 'canvas' ) );
 			track.insertBefore( hero.wave, track.firstChild );
+			buildZoom( hero, track );
 
 			if ( window.ResizeObserver ) {
 				new ResizeObserver( function () {
@@ -1179,13 +1198,16 @@
 
 		hero.wavePoints = points;
 		hero.wave.hidden = false;
+		hero.zoom.row.hidden = false;
 		track.classList.add( 'has-wave' );
 		paintWave( hero );
 		paintPlayhead( hero );
+		paintZoom( hero );
 	}
 
 	function paintWave( hero ) {
-		var points = hero.wavePoints;
+		var view = hero.view;
+		var points = ( view.span < 1 && details[ hero.waveFor ] ) || hero.wavePoints;
 		var width = hero.wave.clientWidth;
 		var height = hero.wave.clientHeight;
 
@@ -1195,9 +1217,13 @@
 
 		var ratio = Math.min( 2, window.devicePixelRatio || 1 );
 		// Three pixels a bar is the narrowest that still reads as bars; on a phone
-		// neighbours are merged into one.
-		var bars = Math.min( points.length, Math.floor( width / 3 ) );
-		var slot = width / bars;
+		// neighbours are merged into one. Counted for the whole track, so a bar keeps
+		// its place and height while the view slides over it.
+		var bars = Math.max( 1, Math.round( Math.min( points.length * view.span, Math.floor( width / 3 ) ) / view.span ) );
+		var slot = width / ( bars * view.span );
+		var gap = Math.max( 1, slot * 0.2 );
+		var first = Math.floor( view.from * bars );
+		var last = Math.min( bars, Math.ceil( ( view.from + view.span ) * bars ) );
 		var accent = getComputedStyle( hero.wave ).getPropertyValue( '--plp-accent' ).trim() || '#4a9eff';
 
 		[ 'rgba(255, 255, 255, 0.34)', accent ].forEach( function ( colour, layer ) {
@@ -1209,7 +1235,7 @@
 			g.scale( ratio, ratio );
 			g.fillStyle = colour;
 
-			for ( var i = 0; i < bars; i++ ) {
+			for ( var i = first; i < last; i++ ) {
 				var from = Math.floor( i * points.length / bars );
 				var to = Math.max( from + 1, Math.floor( ( i + 1 ) * points.length / bars ) );
 				var peak = 0;
@@ -1220,7 +1246,7 @@
 
 				var tall = Math.max( 2, ( peak / 100 ) * height );
 
-				g.fillRect( i * slot, ( height - tall ) / 2, Math.max( 1, slot - 1 ), tall );
+				g.fillRect( ( i - view.from * bars ) * slot, ( height - tall ) / 2, Math.max( 1, slot - gap ), tall );
 			}
 		} );
 	}
@@ -1233,9 +1259,380 @@
 			return;
 		}
 
-		var done = ( parseInt( hero.seek.value, 10 ) || 0 ) / 10;
+		var share = hero.share || 0;
+		var view = hero.view;
+		var before = share < view.from;
+		var after = share > view.from + view.span;
+		var done = before ? 0 : after ? 100 : ( parseInt( hero.seek.value, 10 ) || 0 ) / 10;
 
 		hero.wave.style.setProperty( '--plp-done', done + '%' );
+		hero.wave.parentNode.classList.toggle( 'is-away', before || after );
+		hero.zoom.row.style.setProperty( '--plp-share', share );
+	}
+
+	/* ------------------------------------------------------------------
+	 * Zooming into the waveform
+	 *
+	 * `hero.view` is the part on screen, as shares of the whole track. The seek slider
+	 * then spans that part only, so the same pointer travel means fewer seconds: on a
+	 * four-hour mix one step of the full slider is a quarter of a minute.
+	 * --------------------------------------------------------------- */
+
+	/** How far one press of a zoom button goes. */
+	var ZOOM_STEP = 2;
+
+	/** The position a slider points to, as a share of the whole track. */
+	function shareOf( slider ) {
+		var share = ( parseInt( slider.value, 10 ) || 0 ) / 1000;
+		var view = slider.plpView;
+
+		return view ? view.from + share * view.span : share;
+	}
+
+	function putShare( slider, share ) {
+		var view = slider.plpView;
+
+		if ( view ) {
+			share = ( share - view.from ) / view.span;
+		}
+
+		slider.value = String( Math.round( Math.max( 0, Math.min( 1, share ) ) * 1000 ) );
+	}
+
+	/**
+	 * The smallest part that may fill the panel: about a hundred bars of real data.
+	 */
+	function leastSpan( hero ) {
+		var points = details[ hero.waveFor ] || hero.wavePoints || [];
+
+		return Math.min( 1 / 8, 100 / Math.max( 1, points.length ) );
+	}
+
+	function setView( hero, from, span ) {
+		span = Math.max( leastSpan( hero ), Math.min( 1, span ) );
+
+		// A hair under the whole would look the same yet still count as zoomed in.
+		if ( span > 0.99 ) {
+			span = 1;
+		}
+
+		from = Math.max( 0, Math.min( 1 - span, from ) );
+
+		var share = hero.share || 0;
+		var track = hero.seek.parentNode;
+
+		hero.view = { from: from, span: span };
+		hero.seek.plpView = hero.view;
+		// Whoever moves away from the playhead wants to look around, not be pulled back.
+		hero.follow = share >= from && share <= from + span;
+
+		track.classList.toggle( 'is-zoomed', span < 1 );
+		track.style.setProperty( '--plp-from', from );
+		track.style.setProperty( '--plp-zoom', 1 / span );
+
+		if ( ! scrubbing ) {
+			putShare( hero.seek, share );
+		}
+
+		if ( ! hero.wavePoints ) {
+			return;
+		}
+
+		if ( span < 1 ) {
+			loadDetail( hero );
+		}
+
+		paintWave( hero );
+		paintPlayhead( hero );
+		paintZoom( hero );
+	}
+
+	/**
+	 * Zooms by a factor, keeping one spot of the picture where it is.
+	 *
+	 * @param {Object} hero   Panel.
+	 * @param {number} factor Above 1 goes closer.
+	 * @param {number} at     The spot, from 0 (left edge) to 1 (right edge).
+	 */
+	function zoomBy( hero, factor, at ) {
+		var view = hero.view;
+		var span = Math.max( leastSpan( hero ), Math.min( 1, view.span / factor ) );
+
+		setView( hero, view.from + at * ( view.span - span ), span );
+	}
+
+	/**
+	 * Turns the page when the playhead runs out of the part on screen.
+	 */
+	function followPlayhead( hero ) {
+		var view = hero.view;
+
+		if ( ! view || 1 === view.span || scrubbing || hero.seek.plpPinch ) {
+			return;
+		}
+
+		var end = view.from + view.span;
+		var before = hero.share <= view.from && view.from > 0;
+		var after = hero.share >= end && end < 1;
+
+		if ( ! before && ! after ) {
+			hero.follow = true;
+		} else if ( hero.follow ) {
+			setView( hero, hero.share - view.span * ( before ? 0.5 : 0.1 ), view.span );
+		}
+	}
+
+	/**
+	 * Fetches the detailed outline, the first time somebody looks closer.
+	 */
+	function loadDetail( hero ) {
+		var id = hero.waveFor;
+
+		if ( undefined !== details[ id ] ) {
+			return;
+		}
+
+		details[ id ] = null;
+
+		var seconds = parseFloat( hero.seconds ) || 0;
+
+		var show = function ( packed ) {
+			var bytes = window.atob( packed );
+			var points = [];
+
+			for ( var i = 0; i < bytes.length; i++ ) {
+				points.push( bytes.charCodeAt( i ) );
+			}
+
+			details[ id ] = points;
+
+			if ( hero.waveFor === id && hero.wavePoints ) {
+				paintWave( hero );
+				paintZoom( hero );
+			}
+		};
+
+		request( '/tracks/' + id + '/waveform', { detail: 1 } ).then( function ( data ) {
+			if ( data && data.detail ) {
+				show( data.detail );
+			} else if ( data && data.missing && PLPlayer.nonce && PLPlayer.waveMaker && seconds ) {
+				return makeWave( id, seconds ).then( show );
+			}
+		} ).catch( function () {
+			// A dropped connection is worth another try at the next step.
+			delete details[ id ];
+		} );
+	}
+
+	/**
+	 * The row under the waveform: where the view stands, and the two buttons.
+	 *
+	 * Built here rather than in the markup, because it has nothing to do without a
+	 * waveform, and that only ever comes from this script.
+	 */
+	function buildZoom( hero, track ) {
+		var make = function ( tag, name, parent ) {
+			var node = document.createElement( tag );
+
+			node.className = name;
+			parent.appendChild( node );
+
+			return node;
+		};
+
+		var row = document.createElement( 'div' );
+		var strip = make( 'span', 'plp-hero__strip', row );
+		var button = function ( sign, label, factor ) {
+			var node = make( 'button', 'plp-hero__zoom-button', row );
+
+			node.type = 'button';
+			node.textContent = sign;
+			node.title = label;
+			node.setAttribute( 'aria-label', label );
+			node.addEventListener( 'click', function () {
+				var at = ( ( hero.share || 0 ) - hero.view.from ) / hero.view.span;
+
+				// Around the playhead when it is on screen, otherwise around the middle.
+				zoomBy( hero, factor, at >= 0 && at <= 1 ? at : 0.5 );
+			} );
+
+			return node;
+		};
+
+		row.className = 'plp-hero__zoom';
+		strip.setAttribute( 'aria-hidden', 'true' );
+
+		hero.zoom = {
+			row: row,
+			strip: strip,
+			pane: make( 'span', 'plp-hero__strip-view', strip ),
+			range: make( 'span', 'plp-hero__zoom-range', row ),
+			out: button( '−', PLPlayer.i18n.zoomOut, 1 / ZOOM_STEP ),
+			closer: button( '+', PLPlayer.i18n.zoomIn, ZOOM_STEP )
+		};
+
+		track.parentNode.parentNode.insertBefore( row, track.parentNode.nextSibling );
+
+		wireStrip( hero );
+		wireWheel( hero, track );
+		wirePinch( hero, track );
+	}
+
+	function paintZoom( hero ) {
+		var view = hero.view;
+		var seconds = parseFloat( hero.seconds ) || 0;
+		var zoomed = view.span < 1;
+
+		if ( isFinite( audio.duration ) && audio.duration > 0 && heroOf( currentList ) === hero ) {
+			seconds = audio.duration;
+		}
+
+		hero.zoom.row.classList.toggle( 'is-zoomed', zoomed );
+		hero.zoom.pane.style.left = ( view.from * 100 ) + '%';
+		hero.zoom.pane.style.width = ( view.span * 100 ) + '%';
+		hero.zoom.range.textContent = zoomed && seconds
+			? formatTime( view.from * seconds ) + ' – ' + formatTime( ( view.from + view.span ) * seconds )
+			: '';
+
+		// Not `disabled`: that would drop the keyboard focus at the last step.
+		hero.zoom.out.setAttribute( 'aria-disabled', zoomed ? 'false' : 'true' );
+		hero.zoom.closer.setAttribute( 'aria-disabled', view.span <= leastSpan( hero ) * 1.001 ? 'true' : 'false' );
+	}
+
+	/** Dragging the small strip slides the view along the track. */
+	function wireStrip( hero ) {
+		var strip = hero.zoom.strip;
+		var held = false;
+
+		var slide = function ( event ) {
+			var box = strip.getBoundingClientRect();
+
+			setView( hero, ( event.clientX - box.left ) / box.width - hero.view.span / 2, hero.view.span );
+		};
+
+		strip.addEventListener( 'pointerdown', function ( event ) {
+			held = true;
+
+			try {
+				strip.setPointerCapture( event.pointerId );
+			} catch ( error ) {}
+
+			slide( event );
+		} );
+
+		strip.addEventListener( 'pointermove', function ( event ) {
+			if ( held ) {
+				slide( event );
+			}
+		} );
+
+		[ 'pointerup', 'pointercancel' ].forEach( function ( name ) {
+			strip.addEventListener( name, function () {
+				held = false;
+			} );
+		} );
+	}
+
+	/**
+	 * Ctrl and the wheel zoom at the pointer, which is also what a trackpad pinch sends.
+	 * A sideways wheel slides. The plain wheel keeps scrolling the page.
+	 */
+	function wireWheel( hero, track ) {
+		track.addEventListener( 'wheel', function ( event ) {
+			if ( ! hero.wavePoints ) {
+				return;
+			}
+
+			var box = track.getBoundingClientRect();
+			var unit = 1 === event.deltaMode ? 33 : 1;
+			var sideways = event.deltaX || ( event.shiftKey ? event.deltaY : 0 );
+
+			if ( event.ctrlKey || event.metaKey ) {
+				event.preventDefault();
+				zoomBy(
+					hero,
+					Math.pow( 2, Math.max( -0.6, Math.min( 0.6, -event.deltaY * unit * 0.01 ) ) ),
+					Math.max( 0, Math.min( 1, ( event.clientX - box.left ) / box.width ) )
+				);
+			} else if ( hero.view.span < 1 && Math.abs( sideways ) >= Math.abs( event.shiftKey ? 0 : event.deltaY ) && sideways ) {
+				event.preventDefault();
+				setView( hero, hero.view.from + ( sideways * unit / box.width ) * hero.view.span, hero.view.span );
+			}
+		}, { passive: false } );
+	}
+
+	/**
+	 * Two fingers zoom and slide at once: whatever is under them stays under them.
+	 */
+	function wirePinch( hero, track ) {
+		var fingers = {};
+		var held = null;
+
+		var ends = function () {
+			var box = track.getBoundingClientRect();
+
+			return Object.keys( fingers ).slice( 0, 2 ).map( function ( key ) {
+				return ( fingers[ key ] - box.left ) / box.width;
+			} ).sort( function ( a, b ) {
+				return a - b;
+			} );
+		};
+
+		track.addEventListener( 'pointerdown', function ( event ) {
+			if ( 'touch' !== event.pointerType || ! hero.wavePoints ) {
+				return;
+			}
+
+			fingers[ event.pointerId ] = event.clientX;
+
+			if ( 2 !== Object.keys( fingers ).length ) {
+				return;
+			}
+
+			// The first finger has already begun a seek; it was not meant as one.
+			scrubbing = false;
+			scrubSlider = null;
+			hero.seek.plpPinch = true;
+			paintProgress();
+
+			held = ends().map( function ( at ) {
+				return hero.view.from + at * hero.view.span;
+			} );
+		} );
+
+		track.addEventListener( 'pointermove', function ( event ) {
+			if ( undefined === fingers[ event.pointerId ] ) {
+				return;
+			}
+
+			fingers[ event.pointerId ] = event.clientX;
+
+			if ( ! held || 2 !== Object.keys( fingers ).length ) {
+				return;
+			}
+
+			var now = ends();
+			var span = Math.max( leastSpan( hero ), Math.min( 1, ( held[1] - held[0] ) / Math.max( 0.02, now[1] - now[0] ) ) );
+
+			setView( hero, ( held[0] + held[1] ) / 2 - ( ( now[0] + now[1] ) / 2 ) * span, span );
+		} );
+
+		[ 'pointerup', 'pointercancel' ].forEach( function ( name ) {
+			track.addEventListener( name, function ( event ) {
+				delete fingers[ event.pointerId ];
+				held = null;
+
+				if ( ! hero.seek.plpPinch || Object.keys( fingers ).length ) {
+					return;
+				}
+
+				// The slider still reports its own change after the last finger is up.
+				window.setTimeout( function () {
+					hero.seek.plpPinch = false;
+					paintProgress();
+				}, 60 );
+			} );
+		} );
 	}
 
 	/**
@@ -1267,7 +1664,8 @@
 			var tick = document.createElement( 'span' );
 
 			tick.className = 'plp-hero__mark';
-			tick.style.left = ( ( marker.t / duration ) * 100 ) + '%';
+			// Follows the zoomed view by itself; see setView().
+			tick.style.left = 'calc( ( ' + ( marker.t / duration ).toFixed( 6 ) + ' - var( --plp-from, 0 ) ) * var( --plp-zoom, 1 ) * 100% )';
 			tick.title = marker.time + ( marker.label ? ' — ' + marker.label : '' );
 
 			hero.marks.appendChild( tick );
@@ -2682,7 +3080,7 @@
 			return null;
 		}
 
-		return ( ( parseInt( slider.value, 10 ) || 0 ) / 1000 ) * duration;
+		return shareOf( slider ) * duration;
 	}
 
 	/**
@@ -2700,6 +3098,7 @@
 		}
 
 		var label = formatTime( seconds );
+		var share = shareOf( slider );
 		var hero = heroOf( currentList );
 
 		if ( bar && els.current ) {
@@ -2712,14 +3111,18 @@
 
 		// The panel and the sticky bar show the same track, so the slider that is
 		// not being dragged has to follow along or it will jump on release.
-		if ( hero && hero.seek && hero.seek !== slider ) {
-			hero.seek.value = slider.value;
+		if ( hero && hero.seek ) {
+			hero.share = share;
+
+			if ( hero.seek !== slider ) {
+				putShare( hero.seek, share );
+			}
 		}
 
 		paintPlayhead( hero );
 
 		if ( bar && els.seek && els.seek !== slider ) {
-			els.seek.value = slider.value;
+			putShare( els.seek, share );
 		}
 	}
 
@@ -2755,6 +3158,11 @@
 		} );
 
 		slider.addEventListener( 'input', function () {
+			// Two fingers are zooming; the slider only thinks it is being dragged.
+			if ( slider.plpPinch ) {
+				return;
+			}
+
 			// Keyboard use produces input with no pointer down, and it still has to
 			// hold the playhead off until the value settles.
 			scrubbing = true;
@@ -2774,16 +3182,14 @@
 
 	function paintProgress() {
 		var duration = audio.duration;
-		var ratio = ( isFinite( duration ) && duration > 0 )
-			? Math.round( ( audio.currentTime / duration ) * 1000 )
-			: null;
+		var share = ( isFinite( duration ) && duration > 0 ) ? audio.currentTime / duration : null;
 
 		if ( bar && els.current ) {
 			els.current.textContent = formatTime( audio.currentTime );
 			els.total.textContent = formatTime( duration );
 
-			if ( null !== ratio && ! scrubbing ) {
-				els.seek.value = String( ratio );
+			if ( null !== share && ! scrubbing ) {
+				putShare( els.seek, share );
 			}
 		}
 
@@ -2798,8 +3204,10 @@
 				hero.total.textContent = formatTime( duration );
 			}
 
-			if ( hero.seek && null !== ratio && ! scrubbing ) {
-				hero.seek.value = String( ratio );
+			if ( hero.seek && null !== share && ! scrubbing ) {
+				hero.share = share;
+				putShare( hero.seek, share );
+				followPlayhead( hero );
 			}
 
 			paintPlayhead( hero );
@@ -3950,6 +4358,16 @@
 		} );
 
 		audio.addEventListener( 'loadedmetadata', paintProgress );
+
+		// A jump is a wish to be there, so a zoomed waveform goes along even if it was
+		// looking elsewhere.
+		audio.addEventListener( 'seeking', function () {
+			var hero = heroOf( currentList );
+
+			if ( hero ) {
+				hero.follow = true;
+			}
+		} );
 
 		audio.addEventListener( 'ended', function () {
 			flushProgress( true );

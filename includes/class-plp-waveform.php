@@ -31,6 +31,15 @@ class PLP_Waveform {
 	const FRAMES = 22;
 
 	/**
+	 * The detailed outline, for looking closer. Kept apart from the plain one: it is many
+	 * times longer, and most visitors never need it.
+	 */
+	const META_DETAIL = '_pl_waveform_fine';
+
+	/** Bars in a detailed outline, at most: two seconds each in a nine-hour recording. */
+	const DETAIL_MAX = 16384;
+
+	/**
 	 * The stored outline of a track.
 	 *
 	 * @param int $post_id Post ID.
@@ -86,6 +95,66 @@ class PLP_Waveform {
 	}
 
 	/**
+	 * The stored detailed outline of a track.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return string One byte per bar, 0 to 100, in base64; empty when there is none yet.
+	 */
+	public static function get_detail( $post_id ) {
+		$stored = get_post_meta( absint( $post_id ), self::META_DETAIL, true );
+
+		if ( ! is_array( $stored ) || ! isset( $stored['stamp'], $stored['points'] ) || self::stamp( $post_id ) !== $stored['stamp'] ) {
+			return '';
+		}
+
+		return (string) $stored['points'];
+	}
+
+	/**
+	 * Whether the track could have a detailed outline but does not.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return bool
+	 */
+	public static function is_detail_missing( $post_id ) {
+		return '' !== self::local_path( $post_id ) && '' === self::get_detail( $post_id );
+	}
+
+	/**
+	 * Stores a detailed outline.
+	 *
+	 * Any number of bars will do, so the measuring can be as fine as whoever does it can
+	 * afford: a browser sends a couple of thousand, a script on the server more.
+	 *
+	 * @param int   $post_id Post ID.
+	 * @param array $levels  Raw levels, evenly spread over the whole track.
+	 * @return string The stored outline, or an empty string when the input is unusable.
+	 */
+	public static function save_detail( $post_id, array $levels ) {
+		$levels = array_map( 'floatval', array_values( $levels ) );
+		$stamp  = self::stamp( $post_id );
+		$count  = count( $levels );
+
+		if ( '' === $stamp || $count < self::POINTS || $count > self::DETAIL_MAX || max( $levels ) <= 0 || min( $levels ) < 0 ) {
+			return '';
+		}
+
+		// As text, because an array of this many numbers takes ten times the room.
+		$points = base64_encode( pack( 'C*', ...self::scale( $levels ) ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions
+
+		update_post_meta(
+			absint( $post_id ),
+			self::META_DETAIL,
+			array(
+				'stamp'  => $stamp,
+				'points' => $points,
+			)
+		);
+
+		return $points;
+	}
+
+	/**
 	 * Identifies the file an outline belongs to, so a replaced recording is redrawn.
 	 *
 	 * @param int $post_id Post ID.
@@ -101,12 +170,14 @@ class PLP_Waveform {
 	 * The pieces of a track, joined into one short MP3.
 	 *
 	 * @param int $post_id Post ID.
+	 * @param int $part    Which part of the track, from 0.
+	 * @param int $parts   How many parts the track is taken in. Each gives POINTS pieces.
 	 * @return string Empty when the file cannot be sampled.
 	 */
-	public static function samples( $post_id ) {
+	public static function samples( $post_id, $part = 0, $parts = 1 ) {
 		$path = self::local_path( $post_id );
 
-		return '' === $path ? '' : self::cut( $path );
+		return '' === $path ? '' : self::cut( $path, $part, $parts );
 	}
 
 	/**
@@ -141,10 +212,12 @@ class PLP_Waveform {
 	/**
 	 * Cuts the pieces out of a file.
 	 *
-	 * @param string $path Path to an MP3.
+	 * @param string $path  Path to an MP3.
+	 * @param int    $part  Which part of the track, from 0.
+	 * @param int    $parts How many parts the track is taken in.
 	 * @return string
 	 */
-	public static function cut( $path ) {
+	public static function cut( $path, $part = 0, $parts = 1 ) {
 		$handle = fopen( $path, 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 
 		if ( ! $handle ) {
@@ -181,7 +254,7 @@ class PLP_Waveform {
 		$piece = '';
 
 		for ( $i = 0; $i < self::POINTS; $i++ ) {
-			$share = $i / self::POINTS;
+			$share = ( $part + $i / self::POINTS ) / $parts;
 
 			// With a variable bit rate, half the bytes are not half the time.
 			if ( $toc ) {

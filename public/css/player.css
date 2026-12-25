@@ -567,6 +567,128 @@ html body .plp .plp-hero__track.has-wave input.plp-hero__seek[type="range"] {
 	opacity: 0.6;
 }
 
+/* Zoomed in, the marks and the playhead can lie outside the part on screen. */
+.plp-hero__track.is-zoomed .plp-hero__marks {
+	overflow: hidden;
+}
+
+.plp-hero__track.is-away .plp-hero__seek::-webkit-slider-thumb {
+	opacity: 0;
+}
+
+.plp-hero__track.is-away .plp-hero__seek::-moz-range-thumb {
+	opacity: 0;
+}
+
+/* The row under the waveform: a small strip of the whole track with the part on screen
+   picked out, its times, and the two buttons. The strip and the times keep their place
+   while hidden, so the first press moves nothing. */
+.plp-hero__zoom {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	margin-top: 4px;
+}
+
+.plp-hero__zoom[hidden] {
+	display: none;
+}
+
+.plp-hero__strip {
+	position: relative;
+	flex: 1 1 auto;
+	height: 24px;
+	cursor: grab;
+	visibility: hidden;
+	/* A drag along the strip must not scroll the page. */
+	touch-action: none;
+}
+
+.plp-hero__strip:active {
+	cursor: grabbing;
+}
+
+.plp-hero__zoom.is-zoomed .plp-hero__strip {
+	visibility: visible;
+}
+
+/* The line itself is thin; the strip around it is what a finger can catch. */
+.plp-hero__strip::before {
+	position: absolute;
+	top: 9px;
+	right: 0;
+	left: 0;
+	height: 6px;
+	background: rgba( 255, 255, 255, 0.14 );
+	border-radius: 3px;
+	content: "";
+}
+
+.plp-hero__strip::after {
+	position: absolute;
+	top: 6px;
+	left: calc( var( --plp-share, 0 ) * 100% );
+	width: 2px;
+	height: 12px;
+	margin-left: -1px;
+	background: #fff;
+	border-radius: 1px;
+	content: "";
+}
+
+.plp-hero__strip-view {
+	position: absolute;
+	top: 9px;
+	min-width: 6px;
+	height: 6px;
+	background: var( --plp-accent, #4a9eff );
+	border-radius: 3px;
+}
+
+.plp-hero__zoom-range {
+	flex: 0 0 auto;
+	font-size: 0.75em;
+	font-variant-numeric: tabular-nums;
+	opacity: 0.65;
+}
+
+.plp-hero__zoom-button {
+	display: inline-flex;
+	flex: 0 0 auto;
+	align-items: center;
+	justify-content: center;
+	width: 30px;
+	height: 30px;
+	min-width: 0;
+	min-height: 0;
+	margin: 0;
+	padding: 0;
+	color: inherit;
+	font: inherit;
+	font-size: 18px;
+	line-height: 1;
+	background: rgba( 255, 255, 255, 0.1 );
+	border: 0;
+	border-radius: 50%;
+	cursor: pointer;
+}
+
+.plp-hero__zoom-button:hover,
+.plp-hero__zoom-button:focus {
+	color: inherit;
+	background: rgba( 255, 255, 255, 0.22 );
+}
+
+.plp-hero__zoom-button:focus-visible {
+	outline: 2px solid #fff;
+	outline-offset: 2px;
+}
+
+.plp-hero__zoom-button[aria-disabled="true"] {
+	cursor: default;
+	opacity: 0.35;
+}
+
 /* Clickable chapters under the slider. Horizontal and wrapping, matching the way
    time runs on the slider directly above; capped in height so a ninety-minute mix
    with forty marks cannot push the rest of the player off the screen. */
@@ -2554,6 +2676,9 @@ a.plp-stats__page:focus-visible {
 	}
 
 	.plp-hero__body {
+		/* In a column its width follows the content, and the marker editor's fields pushed
+		   it past the panel, cutting off both sides. */
+		width: 100%;
 		gap: 7px;
 	}
 
@@ -2659,6 +2784,24 @@ a.plp-stats__page:focus-visible {
 	.plp-hero__seek::-moz-range-thumb {
 		width: 20px;
 		height: 20px;
+	}
+
+	.plp-hero__zoom-button {
+		width: 40px;
+		height: 40px;
+	}
+
+	.plp-hero__strip {
+		height: 40px;
+	}
+
+	.plp-hero__strip::before,
+	.plp-hero__strip-view {
+		top: 17px;
+	}
+
+	.plp-hero__strip::after {
+		top: 14px;
 	}
 
 	.plp-bar input[type="range"] {

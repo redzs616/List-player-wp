@@ -126,6 +126,8 @@ class PLP_Shortcode {
 					'markExists'   => __( 'Ezen a másodpercen már van jelölő.', 'pl-player' ),
 					'markFailed'   => __( 'A jelölőt nem sikerült mentenie. Töltsd újra az oldalt, és próbáld megint.', 'pl-player' ),
 					'tapToPlay'    => __( 'A böngésző nem engedte magától elindulni — koppints vagy kattints még egyszer a lejátszásra.', 'pl-player' ),
+					'zoomIn'       => __( 'Hullámforma nagyítása (Ctrl + görgő)', 'pl-player' ),
+					'zoomOut'      => __( 'Hullámforma kicsinyítése (Ctrl + görgő)', 'pl-player' ),
 					'playFailed'   => __( 'A hangfájlt nem sikerült elindítani. Ellenőrizd, hogy elérhető-e.', 'pl-player' ),
 				),
 			)

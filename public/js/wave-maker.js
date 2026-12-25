@@ -17,6 +17,13 @@
 	/** The decoder needs a few frames after each cut before its output is right. */
 	var SETTLE = 4.5;
 
+	/**
+	 * The detailed outline is measured in parts of POINTS bars. Two seconds a bar would
+	 * be ideal, but every part is about five megabytes to fetch, so there is a limit.
+	 */
+	var SECONDS = 2;
+	var MOST_PARTS = 8;
+
 	function levelsOf( sound ) {
 		var data = sound.getChannelData( 0 );
 		var size = data.length / POINTS;
@@ -40,34 +47,53 @@
 	/**
 	 * Makes and stores the outline of one track.
 	 *
-	 * @param {string} url   The track's `/waveform` address.
-	 * @param {string} nonce REST nonce.
+	 * @param {string} url       The track's `/waveform` address.
+	 * @param {string} nonce     REST nonce.
+	 * @param {number} [seconds] Length of the recording, to make the detailed outline
+	 *                           instead of the plain one.
 	 * @return {Promise} Resolves to the stored points.
 	 */
-	window.PLPWaveMaker = function ( url, nonce ) {
+	window.PLPWaveMaker = function ( url, nonce, seconds ) {
 		var Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
 		var headers = { 'X-WP-Nonce': nonce };
+		var parts = seconds ? Math.max( 2, Math.min( MOST_PARTS, Math.ceil( seconds / SECONDS / POINTS ) ) ) : 1;
 
 		if ( ! Offline ) {
 			return Promise.reject( new Error( 'no-webaudio' ) );
 		}
 
-		// The plain permalink form carries the route in the query string.
-		return fetch( url + '/samples', { headers: headers, credentials: 'same-origin' } ).then( function ( response ) {
-			if ( ! response.ok ) {
-				throw new Error( 'samples' );
-			}
+		var measure = function ( part ) {
+			// The plain permalink form carries the route in the query string.
+			var address = url + '/samples' + ( url.indexOf( '?' ) < 0 ? '?' : '&' ) + 'part=' + part + '&parts=' + parts;
 
-			return response.arrayBuffer();
-		} ).then( function ( buffer ) {
-			// Loudness needs no fidelity, and a low rate is far less to add up.
-			return new Offline( 1, 1, 11025 ).decodeAudioData( buffer );
-		} ).then( function ( sound ) {
+			return fetch( address, { headers: headers, credentials: 'same-origin' } ).then( function ( response ) {
+				if ( ! response.ok ) {
+					throw new Error( 'samples' );
+				}
+
+				return response.arrayBuffer();
+			} ).then( function ( buffer ) {
+				// Loudness needs no fidelity, and a low rate is far less to add up.
+				return new Offline( 1, 1, 11025 ).decodeAudioData( buffer );
+			} ).then( levelsOf );
+		};
+
+		var levels = [];
+		var work = Promise.resolve();
+
+		// One after the other: together they would hold up the music that is playing.
+		for ( var i = 0; i < parts; i++ ) {
+			work = work.then( measure.bind( null, i ) ).then( function ( found ) {
+				levels = levels.concat( found );
+			} );
+		}
+
+		return work.then( function () {
 			return fetch( url, {
 				method: 'POST',
 				headers: { 'X-WP-Nonce': nonce, 'Content-Type': 'application/json' },
 				credentials: 'same-origin',
-				body: JSON.stringify( { levels: levelsOf( sound ) } )
+				body: JSON.stringify( { levels: levels, detail: !! seconds } )
 			} );
 		} ).then( function ( response ) {
 			if ( ! response.ok ) {
@@ -76,7 +102,7 @@
 
 			return response.json();
 		} ).then( function ( data ) {
-			return data.points;
+			return seconds ? data.detail : data.points;
 		} );
 	};
 }() );

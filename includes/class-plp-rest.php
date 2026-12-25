@@ -175,6 +175,12 @@ class PLP_Rest {
 					'methods'             => WP_REST_Server::READABLE,
 					'callback'            => array( __CLASS__, 'get_waveform' ),
 					'permission_callback' => '__return_true',
+					'args'                => array(
+						'detail' => array(
+							'type'    => 'boolean',
+							'default' => false,
+						),
+					),
 				),
 				array(
 					'methods'             => WP_REST_Server::CREATABLE,
@@ -184,8 +190,12 @@ class PLP_Rest {
 						'levels' => array(
 							'type'     => 'array',
 							'required' => true,
-							'maxItems' => PLP_Waveform::POINTS,
+							'maxItems' => PLP_Waveform::DETAIL_MAX,
 							'items'    => array( 'type' => 'number' ),
+						),
+						'detail' => array(
+							'type'    => 'boolean',
+							'default' => false,
 						),
 					),
 				),
@@ -199,6 +209,20 @@ class PLP_Rest {
 				'methods'             => WP_REST_Server::READABLE,
 				'callback'            => array( __CLASS__, 'get_waveform_samples' ),
 				'permission_callback' => array( __CLASS__, 'can_edit_track' ),
+				'args'                => array(
+					'part'  => array(
+						'type'    => 'integer',
+						'default' => 0,
+						'minimum' => 0,
+						'maximum' => 63,
+					),
+					'parts' => array(
+						'type'    => 'integer',
+						'default' => 1,
+						'minimum' => 1,
+						'maximum' => 64,
+					),
+				),
 			)
 		);
 
@@ -726,14 +750,23 @@ class PLP_Rest {
 			return new WP_Error( 'plp_not_found', __( 'Nincs ilyen szám.', 'pl-player' ), array( 'status' => 404 ) );
 		}
 
-		$points   = PLP_Waveform::get( $post_id );
-		$response = rest_ensure_response(
-			array(
+		if ( $request['detail'] ) {
+			$points = PLP_Waveform::get_detail( $post_id );
+			$answer = array(
+				'id'      => $post_id,
+				'detail'  => $points,
+				'missing' => ! $points && PLP_Waveform::is_detail_missing( $post_id ),
+			);
+		} else {
+			$points = PLP_Waveform::get( $post_id );
+			$answer = array(
 				'id'      => $post_id,
 				'points'  => $points,
 				'missing' => ! $points && PLP_Waveform::is_missing( $post_id ),
-			)
-		);
+			);
+		}
+
+		$response = rest_ensure_response( $answer );
 
 		// "Not yet" must not be remembered for a week by a page cache.
 		if ( ! $points ) {
@@ -752,7 +785,9 @@ class PLP_Rest {
 	 */
 	public static function post_waveform( WP_REST_Request $request ) {
 		$post_id = absint( $request['id'] );
-		$points  = PLP_Waveform::save( $post_id, (array) $request['levels'] );
+		$detail  = (bool) $request['detail'];
+		$levels  = (array) $request['levels'];
+		$points  = $detail ? PLP_Waveform::save_detail( $post_id, $levels ) : PLP_Waveform::save( $post_id, $levels );
 
 		if ( ! $points ) {
 			return new WP_Error( 'plp_bad_waveform', __( 'A hullámformát nem lehetett elmenteni.', 'pl-player' ), array( 'status' => 400 ) );
@@ -760,8 +795,8 @@ class PLP_Rest {
 
 		return rest_ensure_response(
 			array(
-				'id'     => $post_id,
-				'points' => $points,
+				'id'                            => $post_id,
+				$detail ? 'detail' : 'points' => $points,
 			)
 		);
 	}
@@ -773,7 +808,8 @@ class PLP_Rest {
 	 * @return WP_Error|void
 	 */
 	public static function get_waveform_samples( WP_REST_Request $request ) {
-		$data = PLP_Waveform::samples( absint( $request['id'] ) );
+		$parts = (int) $request['parts'];
+		$data  = PLP_Waveform::samples( absint( $request['id'] ), min( (int) $request['part'], $parts - 1 ), $parts );
 
 		if ( '' === $data ) {
 			return new WP_Error( 'plp_no_samples', __( 'Ebből a fájlból nem készíthető hullámforma.', 'pl-player' ), array( 'status' => 422 ) );

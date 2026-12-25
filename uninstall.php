@@ -36,7 +36,7 @@ foreach ( $plp_post_ids as $plp_post_id ) {
 
 // Counters and listening data can also sit on posts of other types the player was
 // pointed at — podcast episodes, for instance — which are not ours to delete.
-foreach ( array( '_pl_plays', '_pl_likes', '_pl_seconds', '_pl_source_type', '_pl_attachment_id', '_pl_external_url', '_pl_artist', '_pl_album', '_pl_year', '_pl_duration', '_pl_waveform' ) as $plp_meta_key ) {
+foreach ( array( '_pl_plays', '_pl_likes', '_pl_seconds', '_pl_source_type', '_pl_attachment_id', '_pl_external_url', '_pl_artist', '_pl_album', '_pl_year', '_pl_duration', '_pl_waveform', '_pl_waveform_fine' ) as $plp_meta_key ) {
 	delete_post_meta_by_key( $plp_meta_key );
 }
 
